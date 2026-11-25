@@ -19,7 +19,7 @@ export function useFit() {
 /** Board height divided by board width, for any shape. */
 export function boardAspect(def: LevelDef) {
   const R = def.rows.length;
-  const C = Math.max(...def.rows);
+  const C = def.mask ? def.mask[0].length : Math.max(...def.rows);
   if (def.shape === 'tri') {
     // Pyramid: widest row spans (C+1)/2 sides; each row is one triangle height (√3/2 of a side).
     return (R * Math.sqrt(3)) / 2 / ((C + 1) / 2);
@@ -61,14 +61,23 @@ export function boardLayout(def: LevelDef, width: number) {
 
 
 /** Squares in a plain grid; hexagons in offset rows that nest 3/4 of a tile into each other. */
-export function gridLayout(def: LevelDef, width: number) {
-  const { shape, rows } = def;
-  const maxCols = Math.max(...rows);
+export function gridLayout(def: Pick<LevelDef, 'shape' | 'rows' | 'mask'>, width: number) {
+  const { shape, rows, mask } = def;
+  const maxCols = mask ? mask[0].length : Math.max(...rows);
   const gap = width * 0.015;
   const tileW = (width - gap * (maxCols - 1)) / maxCols;
   const tileH = tileHeight(shape, tileW);
   const rowStep = shape === 'hex' ? tileH * 0.75 + gap * 0.87 : tileH + gap;
   const tiles: Pos[] = [];
+  if (mask) {
+    // Custom outline (e.g. heart): a tile wherever the mask has an X, row by row.
+    mask.forEach((line, r) =>
+      [...line].forEach((ch, c) => {
+        if (ch === 'X') tiles.push({ x: c * (tileW + gap), y: r * rowStep });
+      }),
+    );
+    return { tiles, tileW, boardH: (mask.length - 1) * rowStep + tileH };
+  }
   rows.forEach((n, r) => {
     const rowW = n * tileW + (n - 1) * gap;
     const x0 = (width - rowW) / 2;

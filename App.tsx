@@ -9,14 +9,29 @@ import { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Board } from './src/Board';
-import { betterRun, checkBoard, createRound, formatTime, LevelDef, norm, Round, RunRecord, scoreStars, sidesOf, tileCount } from './src/game';
+import { betterRun, checkBoard, createRound, ECHO_MS, echoStars, spotStars, formatTime, LevelDef, norm, randInt, Round, RunRecord, scoreStars, sidesOf, tileCount } from './src/game';
 import { Home } from './src/Home';
+import { applySkin, BannerId, CLUES_PER_DAY, DEFAULT_EQUIPPED, DEFAULT_OWNED, Equipped, FinishId, FREE_ENDLESS_RUNS, MAX_SHIELDS, Owned, SHIELD_STARS, WoodId } from './src/skins';
+import { EMPTY_SAVE, localDay, loadSave, writeSave } from './src/storage';
+import { FEEDBACK, resultFeedback, tapFeedback } from './src/feedback';
+import { League } from './src/League';
+import { sampleDivision, utcDay, weekInfo } from './src/leagueData';
+import { DEFAULT_META, HistoryEntry, LEAGUE_RUNS_PER_DAY, Meta, RANKS } from './src/meta';
+import { Paywall } from './src/Paywall';
+import { Profile } from './src/Profile';
+import { Settings } from './src/Settings';
+import { SignIn } from './src/SignIn';
+import { Tab, TabBar } from './src/TabBar';
+import { Tutorial } from './src/Tutorial';
+import { WeeklyResults, WeekResult } from './src/WeeklyResults';
+import { Workshop } from './src/Workshop';
 import { fitBoard, MAX_WIDTH, useFit } from './src/layout';
 import { ENDLESS, EndlessMode, LEVELS, PALETTES, survivalDef, tierDef, TIERS } from './src/levels';
-import { INK, PAINT, WOOD } from './src/theme';
+import { PAINT, WOOD } from './src/theme';
 import { BackIcon, Block, BulbIcon, Groove, Stars, Tray, type, WoodGrain } from './src/ui';
 
-type Phase = 'home' | 'memorize' | 'play' | 'result';
+/** 'home' = the tab screens (Play, League, Workshop, Me); 'settings' sits on top of Me. */
+type Phase = 'home' | 'memorize' | 'play' | 'result' | 'settings';
 type Size = 3 | 4 | 5;
 type Run = { kind: 'level'; idx: number } | { kind: 'survival'; mode: EndlessMode; round: number } | { kind: 'tier'; size: Size };
 
@@ -44,7 +59,8 @@ function Game() {
   const [gameId, setGameId] = useState(0);
   const [turns, setTurns] = useState<number[]>([]);
   const [locked, setLocked] = useState<number[]>([]);
-  const [hintsLeft, setHintsLeft] = useState(0);
+  /** Clues used in the current game (for scoring: any clue rules out three stars). */
+  const [cluesUsedGame, setCluesUsedGame] = useState(0);
   const [memorizeStart, setMemorizeStart] = useState(0);
   const [now, setNow] = useState(0);
   const [playStart, setPlayStart] = useState(0);
@@ -57,6 +73,7 @@ function Game() {
   const [survivalBest, setSurvivalBest] = useState<Record<EndlessMode, RunRecord>>({
     grow: { rounds: 0, ms: 0 },
     classic: { rounds: 0, ms: 0 },
+    league: { rounds: 0, ms: 0 },
   });
   /** Endless: rebuild time of every cleared round in this run, added up. */
   const [runMs, setRunMs] = useState(0);
@@ -68,6 +85,68 @@ function Game() {
   const [tierPalette, setTierPalette] = useState<Record<Size, number>>({ 3: 0, 4: 0, 5: 0 });
   /** Set after a classic game: the board size it opened, if any. */
   const [justOpened, setJustOpened] = useState<Size | null>(null);
+  /** Echo: how many tiles of the sequence are in play this step; how the last step ended. */
+  const [echoStep, setEchoStep] = useState(1);
+  const [echoOutcome, setEchoOutcome] = useState<'next' | 'over' | 'done' | null>(null);
+  /** Spot the Change: tiles the player marked as changed. */
+  const [marked, setMarked] = useState<number[]>([]);
+  /** Workshop economy: spendable stars (separate from stars earned), crowns, streak shields. */
+  const [starWallet, setStarWallet] = useState(0);
+  const [crowns, setCrowns] = useState(0);
+  const [shields, setShields] = useState(0);
+  const [owned, setOwned] = useState<Owned>(DEFAULT_OWNED);
+  const [equipped, setEquipped] = useState<Equipped>(DEFAULT_EQUIPPED);
+  const [premium, setPremium] = useState(false);
+  const [clueDay, setClueDay] = useState({ day: '', used: 0 });
+  const [endlessDay, setEndlessDay] = useState({ day: '', runs: 0 });
+  /** Profile, League standing, trophies, titles, history, settings (see src/meta.ts). */
+  const [meta, setMeta] = useState<Meta>(DEFAULT_META);
+  const [tab, setTab] = useState<Tab>('play');
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [weekResult, setWeekResult] = useState<WeekResult | null>(null);
+  /** True once the saved progress has been read (nothing is saved before that). */
+  const [loaded, setLoaded] = useState(false);
+
+  // ---- Saved progress: load once, then save whenever it changes ----
+  useEffect(() => {
+    loadSave().then((sv) => {
+      setBest(sv.best);
+      setTierStars(sv.tierStars);
+      setTierPalette(sv.tierPalette);
+      setSurvivalBest(sv.survivalBest);
+      setStarWallet(sv.starWallet);
+      setCrowns(sv.crowns);
+      setShields(sv.shields);
+      setOwned(sv.owned);
+      setEquipped(sv.equipped);
+      setPremium(sv.premium);
+      setClueDay(sv.clueDay);
+      setEndlessDay(sv.endlessDay);
+      setMeta(sv.meta);
+      setLoaded(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    writeSave({ best, tierStars, tierPalette, survivalBest, starWallet, crowns, shields, owned, equipped, premium, clueDay, endlessDay, meta });
+  }, [loaded, best, tierStars, tierPalette, survivalBest, starWallet, crowns, shields, owned, equipped, premium, clueDay, endlessDay, meta]);
+
+  // ---- Daily allowances (reset at local midnight) ----
+  const today = localDay();
+  const cluesLeft = (premium ? CLUES_PER_DAY.premium : CLUES_PER_DAY.free) - (clueDay.day === today ? clueDay.used : 0);
+  const endlessRunsLeft = premium ? Infinity : Math.max(0, FREE_ENDLESS_RUNS - (endlessDay.day === today ? endlessDay.runs : 0));
+
+  // ---- League (sample data until the backend exists) ----
+  const week = weekInfo();
+  const leagueRunsLeft = Math.max(0, LEAGUE_RUNS_PER_DAY - (meta.league.runsDay.day === utcDay() ? meta.league.runsDay.used : 0));
+  const leagueBest = meta.league.weekId === week.id ? meta.league.best : { rounds: 0, ms: 0 };
+  const canPlayLeague = premium && meta.profile.signedIn;
+  const starsEarned = Object.values(tierStars).reduce((a, b) => a + b, 0) + Object.values(best).reduce((a, b) => a + b, 0);
+  FEEDBACK.haptics = meta.settings.haptics;
+
+  // The equipped wood / finish / banner drive the shared theme; every component reads it while drawing.
+  applySkin(equipped);
 
   const def = round?.def;
   // Board fills the space the screen has left: width minus tray and margins, height minus header,
@@ -98,7 +177,8 @@ function Game() {
     return () => sub.remove();
   }, [run, phase, runMs]);
 
-  const totalMs = (def?.seconds ?? 0) * 1000;
+  // Echo shows each tile of the current step for ECHO_MS; everything else uses the level's seconds.
+  const totalMs = def?.kind === 'echo' ? echoStep * ECHO_MS : (def?.seconds ?? 0) * 1000;
   const elapsed = now - memorizeStart;
   const secondsLeft = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
 
@@ -108,11 +188,17 @@ function Game() {
 
   let litIndex: number | null = null;
   let flashStep = 0;
-  if (round && def?.reveal === 'flash') {
+  if (round && def?.kind === 'echo') {
+    flashStep = Math.min(echoStep - 1, Math.floor(elapsed / ECHO_MS));
+    litIndex = round.flashOrder[flashStep];
+  } else if (round && def?.reveal === 'flash') {
     const count = tileCount(def);
     flashStep = Math.min(count - 1, Math.floor(elapsed / (totalMs / count)));
     litIndex = round.flashOrder[flashStep];
   }
+
+  /** Echo: the tiles in play this step (the first `echoStep` tiles of the sequence). */
+  const echoActive = round && def?.kind === 'echo' ? round.flashOrder.slice(0, echoStep) : undefined;
 
   // ---- Actions ----
   /** Classic boards open by collecting stars on the size before. */
@@ -120,18 +206,20 @@ function Game() {
     const prev = prevTier(size);
     return unlockAll || !prev || tierStars[prev.size] >= prev.goal;
   };
-  /** Shapes/Twists: Honeycomb opens after winning a 4 by 4 game; the rest after the previous level. */
+  /** Shapes/Twists need Premium; then the first opens after a 4 by 4 win, the rest after the previous level. */
   const isUnlocked = (i: number) =>
-    unlockAll || (i === 0 ? tierStars[4] >= 1 : (best[LEVELS[i - 1].id] ?? 0) >= 1);
+    unlockAll || (premium && (i === 0 ? tierStars[4] >= 1 : (best[LEVELS[i - 1].id] ?? 0) >= 1));
 
-  function startRound(d: LevelDef, r: Run) {
-    const rd = createRound(d);
+  function startRound(d: LevelDef, r: Run, prepared?: Round, startTurns?: number[]) {
+    const rd = prepared ?? createRound(d);
     const t = Date.now();
     setRun(r);
     setRound(rd);
-    setTurns(rd.start);
+    // Spot the Change shows the pattern with some tiles turned; everything else starts scrambled.
+    setTurns(startTurns ?? (d.kind === 'spot' ? rd.spotTurns : rd.start));
+    setMarked([]);
     setLocked([]);
-    setHintsLeft(d.hints);
+    setCluesUsedGame(0);
     setResults(null);
     setMemorizeStart(t);
     setNow(t);
@@ -139,15 +227,105 @@ function Game() {
     setPhase('memorize');
   }
 
-  const startLevel = (idx: number) => startRound(LEVELS[idx], { kind: 'level', idx });
+  const startLevel = (idx: number) =>
+    LEVELS[idx].kind === 'echo' ? startEcho(idx, 1) : startRound(LEVELS[idx], { kind: 'level', idx });
+
+  /** Echo step: same board and sequence all run long; the first `step` tiles are scrambled again. */
+  function startEcho(idx: number, step: number, prepared?: Round) {
+    const d = LEVELS[idx];
+    const rd = prepared ?? createRound(d);
+    const sides = sidesOf(d);
+    const active = rd.flashOrder.slice(0, step);
+    const startTurns = rd.target.map((t, i) => (active.includes(i) ? t + 1 + randInt(sides - 1) : t));
+    setEchoStep(step);
+    setEchoOutcome(null);
+    startRound(d, { kind: 'level', idx }, rd, startTurns);
+  }
   const startSurvival = (mode: EndlessMode, n = 1) => {
-    if (n === 1) setRunMs(0);
+    if (n === 1) {
+      // Free players get a few new Endless runs a day (League Runs have their own 3 a day);
+      // carrying on with the next round is always allowed.
+      if (mode !== 'league' && endlessRunsLeft <= 0) return;
+      if (!premium && mode !== 'league') setEndlessDay((e) => ({ day: today, runs: (e.day === today ? e.runs : 0) + 1 }));
+      setRunMs(0);
+    }
     setEndReason(null);
     startRound(survivalDef(n, mode), { kind: 'survival', mode, round: n });
   };
 
   function saveRecord(mode: EndlessMode, rounds: number, ms: number) {
+    if (mode === 'league') {
+      // League: your best run of this week counts.
+      setMeta((m) => (betterRun({ rounds, ms }, m.league.best) ? { ...m, league: { ...m.league, best: { rounds, ms } } } : m));
+      return;
+    }
     setSurvivalBest((b) => (betterRun({ rounds, ms }, b[mode]) ? { ...b, [mode]: { rounds, ms } } : b));
+  }
+
+  /** Start a League Run: uses one of today's 3 runs (counted at start), resets stats on a new week. */
+  function startLeagueRun() {
+    if (!canPlayLeague || leagueRunsLeft <= 0) return;
+    const day = utcDay();
+    setMeta((m) => ({
+      ...m,
+      league: {
+        ...m.league,
+        weekId: week.id,
+        best: m.league.weekId === week.id ? m.league.best : { rounds: 0, ms: 0 },
+        runsDay: { day, used: (m.league.runsDay.day === day ? m.league.runsDay.used : 0) + 1 },
+      },
+    }));
+    startSurvival('league', 1);
+  }
+
+  /** Your place in this week's (sample) division, given a score. */
+  function placeWith(score: RunRecord) {
+    const div = sampleDivision(week.id, meta.league.rank, { name: meta.profile.name ?? 'You', title: meta.title, best: score, trophies: 0, weeks: 0 });
+    return { place: div.findIndex((d) => d.you) + 1, size: div.length, div };
+  }
+
+  /** Testing: close the League week now and show the results ceremony (server job later). */
+  function endWeekNow() {
+    const rank = meta.league.rank;
+    const r = RANKS.indexOf(rank);
+    const played = leagueBest.rounds > 0;
+    const { place, size, div } = played ? placeWith(leagueBest) : { place: 30, size: 30, div: sampleDivision(week.id, rank, null) };
+    const outcome: HistoryEntry['outcome'] = place <= 5 && r < RANKS.length - 1 ? 'up' : place > size - 5 && r > 0 ? 'down' : 'stay';
+    const crownsWon = place === 1 ? 15 : place === 2 ? 10 : place === 3 ? 5 : 0;
+    const newRank = RANKS[r + (outcome === 'up' ? 1 : outcome === 'down' ? -1 : 0)];
+    const entry: HistoryEntry = { week: week.number, rank, place, size, outcome, crowns: crownsWon };
+    const trophy = place <= 3 ? { id: `w${week.number}-${Date.now()}`, week: week.number, place: place as 1 | 2 | 3, rank, kind: 'weekly' as const } : null;
+    const title = place === 1 ? `Week ${week.number} Champion` : null;
+    setCrowns((c) => c + crownsWon);
+    setMeta((m) => ({
+      ...m,
+      league: { ...m.league, rank: newRank, weekId: '', best: { rounds: 0, ms: 0 } },
+      trophies: trophy ? [...m.trophies, trophy] : m.trophies,
+      titles: title && !m.titles.includes(title) ? [...m.titles, title] : m.titles,
+      history: [...m.history, entry],
+    }));
+    setWeekResult({ entry, newRank, trophy, title, top3: div.slice(0, 3).map((d) => ({ name: d.name, you: d.you })) });
+  }
+
+  /** Testing: wipe everything on this phone, like a fresh install. */
+  function resetAll() {
+    const e = EMPTY_SAVE;
+    setBest(e.best);
+    setTierStars(e.tierStars);
+    setTierPalette(e.tierPalette);
+    setSurvivalBest(e.survivalBest);
+    setStarWallet(e.starWallet);
+    setCrowns(e.crowns);
+    setShields(e.shields);
+    setOwned(e.owned);
+    setEquipped(e.equipped);
+    setPremium(e.premium);
+    setClueDay(e.clueDay);
+    setEndlessDay(e.endlessDay);
+    setMeta(e.meta);
+    setUnlockAll(false);
+    setTab('play');
+    setPhase('home');
   }
   const startTier = (size: Size) => startRound(tierDef(tierOf(size), tierPalette[size]), { kind: 'tier', size });
 
@@ -157,12 +335,18 @@ function Game() {
   }
 
   function rotate(i: number) {
+    if (def?.kind === 'spot') {
+      setMarked((m) => (m.includes(i) ? m.filter((j) => j !== i) : [...m, i]));
+      return;
+    }
+    tapFeedback();
     setTurns((t) => t.map((v, j) => (j === i ? v + 1 : v)));
   }
 
   /** Hint: solve one random tile, preferring a wrong one, and lock it so it can't be undone. */
   function giveHint() {
-    if (!round || hintsLeft <= 0) return;
+    // Clues come from the daily budget, and only in modes that allow them (never Endless/League).
+    if (!round || round.def.hints <= 0 || cluesLeft <= 0) return;
     const sides = sidesOf(round.def);
     const open = turns.map((_, i) => i).filter((i) => !locked.includes(i));
     if (open.length === 0) return;
@@ -172,27 +356,64 @@ function Game() {
     const steps = norm(round.target[i] - turns[i], sides); // always turn forward (clockwise)
     setTurns((t) => t.map((v, j) => (j === i ? v + steps : v)));
     setLocked((l) => [...l, i]);
-    setHintsLeft((h) => h - 1);
+    setCluesUsedGame((n) => n + 1);
+    setClueDay((c) => ({ day: today, used: (c.day === today ? c.used : 0) + 1 }));
   }
 
   function check() {
     if (!round) return;
-    const res = checkBoard(round, turns);
+    if (round.def.kind === 'echo' && run.kind === 'level') {
+      const sides = sidesOf(round.def);
+      const active = round.flashOrder.slice(0, echoStep);
+      const res = round.target.map((t, i) => !active.includes(i) || norm(turns[i], sides) === t);
+      const ok = res.every(Boolean);
+      const count = round.target.length;
+      const outcome = ok ? (echoStep === count ? 'done' : 'next') : 'over';
+      setResults(res);
+      resultFeedback(ok);
+      setEchoOutcome(outcome);
+      if (outcome !== 'next') {
+        const s = echoStars(ok ? echoStep : echoStep - 1, count);
+        setStars(s);
+        setStarWallet((w) => w + Math.max(0, s - (best[round.def.id] ?? 0)));
+        setBest((b) => ({ ...b, [round.def.id]: Math.max(b[round.def.id] ?? 0, s) }));
+      }
+      setPhase('result');
+      return;
+    }
+    // Spot the Change: a tile is right when it's marked exactly if it changed.
+    const res =
+      round.def.kind === 'spot'
+        ? round.target.map((_, i) => marked.includes(i) === round.changed.includes(i))
+        : checkBoard(round, turns);
     const correct = res.filter(Boolean).length;
     const time = Math.round((Date.now() - playStart) / 1000);
     setResults(res);
+    resultFeedback(correct === res.length);
     setPlayTime(time);
     if (run.kind === 'level') {
-      const s = scoreStars(round.def, correct, time, round.def.hints - hintsLeft);
+      const s =
+        round.def.kind === 'spot'
+          ? spotStars(
+              round.changed.filter((i) => marked.includes(i)).length,
+              round.changed.length,
+              marked.filter((i) => !round.changed.includes(i)).length,
+              time,
+              round.def.parSeconds,
+            )
+          : scoreStars(round.def, correct, time, cluesUsedGame);
       setStars(s);
+      // A level adds to the wallet only when it beats your best, so replays can't farm stars.
+      setStarWallet((w) => w + Math.max(0, s - (best[round.def.id] ?? 0)));
       setBest((b) => ({ ...b, [round.def.id]: Math.max(b[round.def.id] ?? 0, s) }));
     } else if (run.kind === 'tier') {
-      const s = scoreStars(round.def, correct, time, round.def.hints - hintsLeft);
+      const s = scoreStars(round.def, correct, time, cluesUsedGame);
       const tier = tierOf(run.size);
       const before = tierStars[run.size];
       const after = before + s;
       setStars(s);
       setTierStars((t) => ({ ...t, [run.size]: after }));
+      setStarWallet((w) => w + s); // classic boards are collections: every game's stars count
       // Passing switches the color set for the next game on this board.
       if (s > 0) setTierPalette((p) => ({ ...p, [run.size]: (p[run.size] + 1) % PALETTES.length }));
       const next = TIERS[TIERS.indexOf(tier) + 1];
@@ -212,27 +433,63 @@ function Game() {
     setPhase('result');
   }
 
+  // ---- Carpentry Workshop: direct purchases with earned stars / crowns ----
+  function buyWood(id: WoodId, price: number) {
+    if (crowns < price || owned.woods.includes(id)) return;
+    setCrowns((c) => c - price);
+    setOwned((o) => ({ ...o, woods: [...o.woods, id] }));
+    setEquipped((e) => ({ ...e, wood: id }));
+  }
+  function buyFinish(id: FinishId, price: number) {
+    if (starWallet < price || owned.finishes.includes(id)) return;
+    setStarWallet((w) => w - price);
+    setOwned((o) => ({ ...o, finishes: [...o.finishes, id] }));
+    setEquipped((e) => ({ ...e, finish: id }));
+  }
+  function buyBanner(id: BannerId, price: number) {
+    if (starWallet < price || owned.banners.includes(id)) return;
+    setStarWallet((w) => w - price);
+    setOwned((o) => ({ ...o, banners: [...o.banners, id] }));
+    setEquipped((e) => ({ ...e, banner: id }));
+  }
+  function buyShield() {
+    if (starWallet < SHIELD_STARS || shields >= MAX_SHIELDS) return;
+    setStarWallet((w) => w - SHIELD_STARS);
+    setShields((n) => n + 1);
+  }
+
   function goHome() {
     if (run.kind === 'survival' && phase !== 'result') saveRecord(run.mode, run.round - 1, runMs);
+    // League Runs go back to the League board; everything else to the tab you came from.
+    if (run.kind === 'survival' && run.mode === 'league') setTab('league');
     setPhase('home');
   }
 
-  if (!fontsLoaded) return <View style={styles.root} />;
+  if (!fontsLoaded || !loaded) return <View style={[styles.root, { backgroundColor: WOOD.birch }]} />;
+
+  /** League Run result: this week's best and your place in the division. */
+  function leagueLine() {
+    const sum = { rounds: run.kind === 'survival' ? run.round - 1 : 0, ms: runMs };
+    const bestNow = betterRun(sum, leagueBest) ? sum : leagueBest;
+    if (!bestNow.rounds) return 'Clear at least one round to get on the board.';
+    const { place, size } = placeWith(bestNow);
+    return `Your best this week: round ${bestNow.rounds} in ${formatTime(bestNow.ms)}, place ${place} of ${size}.`;
+  }
 
   // ---- Screens ----
   const correctCount = results?.filter(Boolean).length ?? 0;
   const total = def ? tileCount(def) : 0;
   const allCorrect = correctCount === total;
-  const hintsUsed = def ? def.hints - hintsLeft : 0;
+  const hintsUsed = cluesUsedGame;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: WOOD.birch }]}>
       <WoodGrain />
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom', 'left', 'right']}>
         <View style={styles.column}>
         <StatusBar style="dark" />
 
-        {phase === 'home' && (
+        {phase === 'home' && tab === 'play' && (
           <Home
             best={best}
             survivalBest={survivalBest}
@@ -245,10 +502,99 @@ function Game() {
             onToggleUnlockAll={() => setUnlockAll((u) => !u)}
             onStartLevel={startLevel}
             onStartSurvival={(mode) => startSurvival(mode, 1)}
+            starWallet={starWallet}
+            crowns={crowns}
+            onOpenWorkshop={() => setTab('workshop')}
+            premium={premium}
+            onTogglePremium={() => setPremium((v) => !v)}
+            endlessRunsLeft={endlessRunsLeft}
+            trophies={meta.trophies}
+            onOpenTrophies={() => setTab('me')}
           />
         )}
 
-        {round && def && phase !== 'home' && (
+        {phase === 'home' && tab === 'league' && (
+          <League
+            meta={meta}
+            premium={premium}
+            runsLeft={leagueRunsLeft}
+            onStartRun={startLeagueRun}
+            onOpenPaywall={() => setPaywallOpen(true)}
+            onOpenSignIn={() => setSignInOpen(true)}
+            onIntroSeen={() => setMeta((m) => ({ ...m, league: { ...m.league, seenIntro: true } }))}
+          />
+        )}
+
+        {phase === 'home' && tab === 'me' && (
+          <Profile
+            meta={meta}
+            premium={premium}
+            starsEarned={starsEarned}
+            starWallet={starWallet}
+            crowns={crowns}
+            survivalBest={survivalBest.grow}
+            onOpenSettings={() => setPhase('settings')}
+            onSignIn={() => setSignInOpen(true)}
+            onRename={(name) => setMeta((m) => ({ ...m, profile: { ...m.profile, name, renamedAt: Date.now() } }))}
+            onWearTitle={(t) => setMeta((m) => ({ ...m, title: t }))}
+            onOpenPaywall={() => setPaywallOpen(true)}
+          />
+        )}
+
+        {phase === 'settings' && (
+          <Settings
+            meta={meta}
+            premium={premium}
+            onBack={() => setPhase('home')}
+            onSettings={(st) => setMeta((m) => ({ ...m, settings: { ...m.settings, ...st } }))}
+            onSignIn={() => setSignInOpen(true)}
+            onSignOut={() => setMeta((m) => ({ ...m, profile: { ...m.profile, signedIn: false } }))}
+            onDeleteAccount={() =>
+              setMeta((m) => ({ ...DEFAULT_META, settings: m.settings, tutorialDone: true, purchasedPremium: m.purchasedPremium }))
+            }
+            onOpenPaywall={() => setPaywallOpen(true)}
+            onRestore={() => {
+              if (meta.purchasedPremium) setPremium(true);
+              return meta.purchasedPremium;
+            }}
+            onReplayTutorial={() => setMeta((m) => ({ ...m, tutorialDone: false }))}
+            onShowRules={() => {
+              setTab('league');
+              setPhase('home');
+            }}
+            testing={{
+              unlockAll,
+              onToggleUnlockAll: () => setUnlockAll((u) => !u),
+              onTogglePremium: () => setPremium((v) => !v),
+              onAddCrowns: () => setCrowns((c) => c + 50),
+              onAddStars: () => setStarWallet((w) => w + 100),
+              onWeeklyResults: endWeekNow,
+              onResetAll: resetAll,
+            }}
+          />
+        )}
+
+        {phase === 'home' && tab === 'workshop' && (
+          <Workshop
+            premium={premium}
+            starWallet={starWallet}
+            crowns={crowns}
+            shields={shields}
+            owned={owned}
+            equipped={equipped}
+            onBack={() => setTab('play')}
+            onBuyWood={buyWood}
+            onBuyFinish={buyFinish}
+            onBuyBanner={buyBanner}
+            onBuyShield={buyShield}
+            onEquip={(e) => setEquipped((cur) => ({ ...cur, ...e }))}
+            onTogglePremium={() => setPremium((v) => !v)}
+            onTestCrowns={() => setCrowns((c) => c + 50)}
+            onTestStars={() => setStarWallet((w) => w + 100)}
+          />
+        )}
+
+        {round && def && phase !== 'home' && phase !== 'settings' && (
           <View style={{ flex: 1 }}>
             {/* Header */}
             <View style={styles.header}>
@@ -256,7 +602,7 @@ function Game() {
                 <BackIcon />
               </Pressable>
               <View style={{ alignItems: 'center' }}>
-                <Text style={[type.display, { fontSize: 20 }]}>{run.kind === 'survival' ? ENDLESS.find((e) => e.mode === run.mode)!.title : def.title}</Text>
+                <Text style={[type.display, { fontSize: 20 }]}>{run.kind === 'survival' ? (run.mode === 'league' ? 'League Run' : ENDLESS.find((e) => e.mode === run.mode)!.title) : def.title}</Text>
                 <Text style={[type.body, { fontSize: 13 }]}>
                   {run.kind === 'survival'
                     ? `Round ${run.round}, total ${formatTime(runMs)}`
@@ -273,10 +619,14 @@ function Game() {
                 <View style={styles.instructionRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={[type.display, styles.instruction]}>
-                      {def.reveal === 'flash' ? 'Watch each tile' : 'Remember this'}
+                      {def.kind === 'echo' ? 'Watch the tiles' : def.reveal === 'flash' ? 'Watch each tile' : 'Remember this'}
                     </Text>
                     <Text style={[type.body, styles.subInstruction]}>
-                      {def.transform
+                      {def.kind === 'echo'
+                        ? `Tile ${flashStep + 1} of ${echoStep}`
+                        : def.kind === 'spot'
+                          ? 'Remember it. Some tiles will change.'
+                          : def.transform
                         ? `You'll rebuild it ${TWIST[def.transform]}.`
                         : def.reveal === 'flash'
                           ? `Tile ${flashStep + 1} of ${total}`
@@ -287,7 +637,7 @@ function Game() {
                     {secondsLeft}
                   </Text>
                 </View>
-                <Tray shape={def.shape} rows={def.rows} boardWidth={boardSize}>
+                <Tray shape={def.shape} rows={def.rows} mask={def.mask} boardWidth={boardSize}>
                   <Board
                     def={def}
                     tiles={round.pattern.tiles}
@@ -310,10 +660,22 @@ function Game() {
                 <View style={styles.instructionRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={[type.display, styles.instruction]}>
-                      {def.transform ? `Now build it ${def.transform === 'mirror' ? 'flipped' : 'turned'}` : 'Now build it'}
+                      {def.kind === 'spot'
+                        ? 'What changed?'
+                        : def.kind === 'echo'
+                          ? `Set the ${echoStep === 1 ? 'tile' : `${echoStep} tiles`}`
+                          : def.transform
+                            ? `Now build it ${def.transform === 'mirror' ? 'flipped' : 'turned'}`
+                            : 'Now build it'}
                     </Text>
                     <Text style={[type.body, styles.subInstruction]}>
-                      {run.kind === 'survival' ? 'Tap a tile to turn it. One wrong tile ends the run.' : 'Tap a tile to turn it.'}
+                      {def.kind === 'spot'
+                        ? `Tap the tiles that were turned. ${marked.length} marked.`
+                        : def.kind === 'echo'
+                          ? 'Only the tiles that lit up are in play.'
+                          : run.kind === 'survival'
+                            ? 'Tap a tile to turn it. One wrong tile ends the run.'
+                            : 'Tap a tile to turn it.'}
                     </Text>
                   </View>
                   {endless && (
@@ -323,7 +685,7 @@ function Game() {
                     </View>
                   )}
                 </View>
-                <Tray shape={def.shape} rows={def.rows} boardWidth={boardSize}>
+                <Tray shape={def.shape} rows={def.rows} mask={def.mask} boardWidth={boardSize}>
                   <Board
                     def={def}
                     tiles={round.tiles}
@@ -332,6 +694,8 @@ function Game() {
                     keyPrefix={`${gameId}-b`}
                     onRotate={rotate}
                     locked={locked}
+                    active={echoActive}
+                    marked={marked}
                   />
                 </Tray>
                 <View style={[styles.actionRow, { width: boardSize + 30 }]}>
@@ -339,8 +703,8 @@ function Game() {
                     <Block
                       paint="yellow"
                       icon={<BulbIcon size={22} />}
-                      label={`${hintsLeft}`}
-                      disabled={hintsLeft <= 0}
+                      label={`${cluesLeft}`}
+                      disabled={cluesLeft <= 0}
                       onPress={giveHint}
                     />
                   )}
@@ -364,6 +728,37 @@ function Game() {
                     opened={justOpened}
                     parSeconds={def.parSeconds}
                   />
+                ) : run.kind === 'level' && def.kind === 'echo' ? (
+                  echoOutcome === 'next' ? (
+                    <>
+                      <Text style={[type.display, styles.resultTitle]}>Step {echoStep} cleared</Text>
+                      <Text style={[type.body, styles.resultLine]}>Next: {echoStep + 1} tiles in a row. Each one flashes, then you set them all.</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Stars count={stars} size={40} />
+                      <Text style={[type.display, styles.resultTitle]}>{echoOutcome === 'done' ? 'Perfect echo' : stars > 0 ? 'Level passed' : 'Not quite'}</Text>
+                      <Text style={[type.body, styles.resultLine]}>
+                        {echoOutcome === 'done'
+                          ? `All ${total} tiles in a row.`
+                          : `You repeated ${echoStep - 1} of ${total} tiles.${stars === 0 ? ` Reach ${Math.ceil(total / 2)} to pass.` : ''}${stars > 0 && stars < 3 ? ` All ${total} for three stars.` : ''}`}
+                      </Text>
+                    </>
+                  )
+                ) : run.kind === 'level' && def.kind === 'spot' ? (
+                  <>
+                    <Stars count={stars} size={40} />
+                    <Text style={[type.display, styles.resultTitle]}>
+                      {stars === 0 ? 'Not quite' : stars === 3 ? 'Sharp eyes' : 'Level passed'}
+                    </Text>
+                    <Text style={[type.body, styles.resultLine]}>
+                      {`You found ${round.changed.filter((i) => marked.includes(i)).length} of ${round.changed.length} changed ${round.changed.length === 1 ? 'tile' : 'tiles'}`}
+                      {marked.some((i) => !round.changed.includes(i)) ? ` and marked ${marked.filter((i) => !round.changed.includes(i)).length} that didn't change` : ''}
+                      {` in ${playTime} ${playTime === 1 ? 'second' : 'seconds'}.`}
+                      {stars === 0 ? ' Find every change with at most one slip to pass.' : ''}
+                      {stars > 0 && stars < 3 ? ` For three stars: all right, under ${def.parSeconds} seconds.` : ''}
+                    </Text>
+                  </>
                 ) : run.kind === 'level' ? (
                   <>
                     <Stars count={stars} size={40} />
@@ -386,13 +781,13 @@ function Game() {
                     <Text style={[type.body, styles.resultLine]}>
                       {!endReason
                         ? `Total time so far. Next: a ${boardText(survivalDef(run.round + 1, run.mode))}, ${survivalDef(run.round + 1, run.mode).seconds} seconds to look.`
-                        : `${endReason === 'left' ? 'You left the app, so the run ended. ' : ''}You cleared ${run.round - 1} ${run.round - 1 === 1 ? 'round' : 'rounds'} in that time. Best: ${recordText(survivalBest[run.mode])}.`}
+                        : `${endReason === 'left' ? 'You left the app, so the run ended. ' : ''}You cleared ${run.round - 1} ${run.round - 1 === 1 ? 'round' : 'rounds'} in that time. ${run.mode === 'league' ? leagueLine() : `Best: ${recordText(survivalBest[run.mode])}.`}`}
                     </Text>
                   </>
                 )}
 
                 {endReason !== 'left' && (
-                <Tray shape={def.shape} rows={def.rows} boardWidth={boardSize} style={{ marginTop: 16 }}>
+                <Tray shape={def.shape} rows={def.rows} mask={def.mask} boardWidth={boardSize} style={{ marginTop: 16 }}>
                   <Board
                     def={def}
                     tiles={round.tiles}
@@ -402,14 +797,16 @@ function Game() {
                     disabled
                     results={results}
                     locked={locked}
+                    active={echoActive}
+                    marked={def.kind === 'spot' ? marked : undefined}
                   />
                 </Tray>
                 )}
 
                 {!allCorrect && !(endless && endReason === 'left') && (
                   <View style={styles.answer}>
-                    <Text style={[type.bold, { fontSize: 15 }]}>The answer</Text>
-                    <Tray pad={5} shape={def.shape} rows={def.rows} boardWidth={boardSize * 0.42} style={{ marginTop: 6 }}>
+                    <Text style={[type.bold, { fontSize: 15 }]}>{def.kind === 'spot' ? 'The original' : 'The answer'}</Text>
+                    <Tray pad={5} shape={def.shape} rows={def.rows} mask={def.mask} boardWidth={boardSize * 0.42} style={{ marginTop: 6 }}>
                       <Board
                         def={def}
                         tiles={round.tiles}
@@ -417,13 +814,14 @@ function Game() {
                         width={boardSize * 0.42}
                         keyPrefix={`${gameId}-a`}
                         disabled
+                        active={echoActive}
                       />
                     </Tray>
                   </View>
                 )}
 
                 <View style={[styles.actionRow, { width: boardSize + 30 }]}>
-                  <Block paint="wood" label="Home" onPress={goHome} />
+                  <Block paint="wood" label={run.kind === 'survival' && run.mode === 'league' ? 'Board' : 'Home'} onPress={goHome} />
                   {run.kind === 'tier' ? (
                     justOpened ? (
                       <>
@@ -433,6 +831,8 @@ function Game() {
                     ) : (
                       <Block paint="red" label="Play again" onPress={() => startTier(run.size)} style={{ flex: 1 }} />
                     )
+                  ) : run.kind === 'level' && def.kind === 'echo' && echoOutcome === 'next' ? (
+                    <Block paint="red" label="Next step" onPress={() => startEcho(run.idx, echoStep + 1, round)} style={{ flex: 1 }} />
                   ) : run.kind === 'level' ? (
                     stars > 0 && run.idx < LEVELS.length - 1 ? (
                       <>
@@ -444,16 +844,66 @@ function Game() {
                     )
                   ) : !endReason ? (
                     <Block paint="red" label="Next round" onPress={() => startSurvival(run.mode, run.round + 1)} style={{ flex: 1 }} />
+                  ) : run.mode === 'league' ? (
+                    <Block
+                      paint="red"
+                      label={leagueRunsLeft > 0 ? `Run again (${leagueRunsLeft} left today)` : 'No runs left today'}
+                      disabled={leagueRunsLeft <= 0}
+                      onPress={startLeagueRun}
+                      style={{ flex: 1 }}
+                    />
                   ) : (
-                    <Block paint="red" label="Start a new run" onPress={() => startSurvival(run.mode, 1)} style={{ flex: 1 }} />
+                    <Block
+                      paint="red"
+                      label={endlessRunsLeft > 0 ? 'Start a new run' : 'No free runs left today'}
+                      disabled={endlessRunsLeft <= 0}
+                      onPress={() => startSurvival(run.mode, 1)}
+                      style={{ flex: 1 }}
+                    />
                   )}
                 </View>
               </ScrollView>
             )}
           </View>
         )}
+
+        {phase === 'home' && (
+          <TabBar
+            tab={tab}
+            onTab={setTab}
+            dots={{ league: canPlayLeague && leagueRunsLeft === LEAGUE_RUNS_PER_DAY, me: !meta.profile.signedIn }}
+          />
+        )}
         </View>
       </SafeAreaView>
+
+      <Paywall
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        onBuy={() => {
+          setPremium(true);
+          setMeta((m) => ({ ...m, purchasedPremium: true }));
+        }}
+        onRestore={() => {
+          if (meta.purchasedPremium) setPremium(true);
+          return meta.purchasedPremium;
+        }}
+      />
+      <SignIn
+        visible={signInOpen}
+        onClose={() => setSignInOpen(false)}
+        onComplete={(r) => setMeta((m) => ({ ...m, profile: { ...m.profile, signedIn: true, provider: r.provider, name: r.name, birthYear: r.birthYear } }))}
+      />
+      <WeeklyResults
+        result={weekResult}
+        onWearTitle={(t) => setMeta((m) => ({ ...m, title: t }))}
+        onClose={() => {
+          setWeekResult(null);
+          setTab('league');
+          setPhase('home');
+        }}
+      />
+      <Tutorial visible={!meta.tutorialDone} onDone={() => setMeta((m) => ({ ...m, tutorialDone: true }))} />
     </View>
   );
 }
@@ -507,7 +957,7 @@ const styles = StyleSheet.create({
   progress: { alignSelf: 'stretch', marginTop: 14, maxWidth: 360, width: '100%', marginHorizontal: 'auto' },
   progressHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   opened: { fontSize: 20, color: PAINT.red.face, marginTop: 8, textAlign: 'center' },
-  root: { flex: 1, backgroundColor: WOOD.birch },
+  root: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   header: {
     flexDirection: 'row',
@@ -528,9 +978,9 @@ const styles = StyleSheet.create({
   instructionRow: { flexDirection: 'row', alignItems: 'flex-end', alignSelf: 'stretch', marginBottom: 14 },
   instruction: { fontSize: 28, lineHeight: 34 },
   subInstruction: { fontSize: 15, marginTop: 2 },
-  clock: { fontSize: 30, lineHeight: 36, color: INK.main, fontVariant: ['tabular-nums'] },
-  bigClock: { fontSize: 44, lineHeight: 50, color: INK.main, marginTop: 4, fontVariant: ['tabular-nums'] },
-  countdown: { fontSize: 56, lineHeight: 60, color: INK.main, minWidth: 64, textAlign: 'right' },
+  clock: { fontSize: 30, lineHeight: 36, fontVariant: ['tabular-nums'] },
+  bigClock: { fontSize: 44, lineHeight: 50, marginTop: 4, fontVariant: ['tabular-nums'] },
+  countdown: { fontSize: 56, lineHeight: 60, minWidth: 64, textAlign: 'right' },
   timeGroove: {
     height: 10,
     borderRadius: 5,

@@ -1,8 +1,8 @@
 import { ComponentRef, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import type { ColorName, LevelDef } from './game';
-import { PAINT } from './theme';
+import { INK, PAINT } from './theme';
 import { BulbIcon } from './ui';
 import { boardLayout, Pos } from './layout';
 import { Badge, Tile } from './Tile';
@@ -40,10 +40,14 @@ type Props = {
   locked?: number[];
   /** Index of the only visible tile (flash reveal); undefined = all visible. */
   litIndex?: number | null;
+  /** Echo: only these tiles are in play; the rest show as bare wood and can't be turned. */
+  active?: number[];
+  /** Spot the Change: tiles the player has marked as changed (blue outline). */
+  marked?: number[];
 };
 
 /** Lays tiles out row by row: a plain grid for squares, an offset honeycomb for hexagons. */
-export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex }: Props) {
+export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked }: Props) {
   const { shape } = def;
   const hitLayer = useRef<ComponentRef<typeof View>>(null);
   const { tiles, tileW, boardH } = boardLayout(def, width);
@@ -52,9 +56,10 @@ export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, o
     <View style={{ width, height: boardH }}>
       {tiles.map((pos, i) => {
         const isLocked = locked.includes(i);
+        const inPlay = !active || active.includes(i);
         let outline: string | undefined;
         let badge: Badge | undefined;
-        if (results) {
+        if (results && inPlay) {
           outline = results[i] ? GREEN : RED;
           const s = Math.min(16, tileW * 0.24);
           badge = isLocked
@@ -62,6 +67,18 @@ export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, o
             : { color: outline, content: <Mark kind={results[i] ? 'ok' : 'bad'} size={s} /> };
         } else if (isLocked) {
           outline = GOLD;
+        } else if (marked?.includes(i)) {
+          // Dark ink stands out on every tile color; the ring badge makes the mark obvious.
+          outline = INK.main;
+          const s = Math.min(16, tileW * 0.24);
+          badge = {
+            color: INK.main,
+            content: (
+              <Svg width={s} height={s} viewBox="0 0 24 24">
+                <Circle cx={12} cy={12} r={7} stroke="#fff" strokeWidth={3.4} fill="none" />
+              </Svg>
+            ),
+          };
         }
         return (
           <Tile
@@ -72,10 +89,10 @@ export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, o
             width={tileW}
             x={pos.x}
             y={pos.y}
-            disabled={disabled || isLocked || shape === 'tri'}
+            disabled={disabled || isLocked || !inPlay || shape === 'tri'}
             onPress={() => onRotate?.(i)}
             down={pos.down}
-            hidden={litIndex !== undefined && litIndex !== null && litIndex !== i}
+            hidden={!inPlay || (litIndex !== undefined && litIndex !== null && litIndex !== i)}
             outline={outline}
             badge={badge}
           />

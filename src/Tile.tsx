@@ -1,8 +1,9 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useId, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Polygon } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
 import { ColorName, COLORS, Shape } from './game';
 import { tileHeight } from './layout';
+import { LOOK } from './theme';
 
 export type Badge = { color: string; content: ReactNode };
 
@@ -24,6 +25,8 @@ type Props = {
   badge?: Badge;
   /** Triangles only: point-down instead of point-up. */
   down?: boolean;
+  /** Show this finish instead of the equipped one (Workshop previews). */
+  finish?: string;
 };
 
 const useNativeDriver = Platform.OS !== 'web';
@@ -49,7 +52,9 @@ function shapePoints(shape: Shape, w: number, h: number, inset = 0, down = false
 
 const toStr = (pts: { x: number; y: number }[]) => pts.map((p) => `${p.x},${p.y}`).join(' ');
 
-export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down }: Props) {
+export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, finish: finishProp }: Props) {
+  const finish = finishProp ?? LOOK.finish;
+  const gradId = 'gloss' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const [anim] = useState(() => new Animated.Value(turns));
   const [flash] = useState(() => new Animated.Value(hidden ? 0 : 1));
   const sides = colors.length;
@@ -116,7 +121,23 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
           </View>
         ) : (
           <Svg width={width} height={height}>
-            {shapePoints(shape, width, height, 0, down).map((p, k, all) => {
+            {shape === 'hex' && colors.length === 3
+              ? // Cube: three diamond faces meeting in the middle (top, lower-right, lower-left).
+                // Face k spans corners 2k-1, 2k, 2k+1, so a 120° turn moves each face onto the next.
+                [0, 1, 2].map((k) => {
+                  const v = shapePoints(shape, width, height);
+                  return (
+                    <Polygon
+                      key={k}
+                      points={toStr([{ x: width / 2, y: height / 2 }, v[(2 * k + 5) % 6], v[2 * k], v[(2 * k + 1) % 6]])}
+                      fill={COLORS[colors[k]]}
+                      stroke="rgba(0,0,0,0.22)"
+                      strokeWidth={1}
+                      strokeLinejoin="round"
+                    />
+                  );
+                })
+              : shapePoints(shape, width, height, 0, down).map((p, k, all) => {
               const q = all[(k + 1) % all.length];
               return (
                 <Polygon
@@ -131,6 +152,38 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
           </Svg>
         )}
       </Animated.View>
+
+      {/* Finish (Workshop cosmetic): a layer over the colors that doesn't turn with the tile */}
+      {finish !== 'standard' && (
+        <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+          {finish === 'lacquer' && (
+            <Defs>
+              <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#fff" stopOpacity={0.55} />
+                <Stop offset="0.5" stopColor="#fff" stopOpacity={0.08} />
+                <Stop offset="1" stopColor="#fff" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+          )}
+          {(() => {
+            const fill =
+              finish === 'lacquer'
+                ? `url(#${gradId})`
+                : finish === 'chalk'
+                  ? 'rgba(255,255,255,0.18)'
+                  : finish === 'pastel'
+                    ? 'rgba(255,255,255,0.4)'
+                    : 'none';
+            const gold = finish === 'goldEdge';
+            const stroke = gold ? '#E8C15A' : 'none';
+            return shape === 'square' ? (
+              <Rect x={gold ? 1.5 : 0} y={gold ? 1.5 : 0} width={width - (gold ? 3 : 0)} height={height - (gold ? 3 : 0)} rx={4} fill={fill} stroke={stroke} strokeWidth={3} />
+            ) : (
+              <Polygon points={pts(gold ? 1.5 : 0)} fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
+            );
+          })()}
+        </Svg>
+      )}
 
       {/* Bevel: light always comes from above, so this layer doesn't rotate with the tile */}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>

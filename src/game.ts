@@ -36,6 +36,17 @@ export type LevelDef = {
   parSeconds: number;
   /** Square grids only: rebuild the pattern flipped left↔right, or turned 90° clockwise. */
   transform?: 'mirror' | 'turn';
+  /**
+   * Special ways to play:
+   * - 'echo': Simon style. Tiles flash one at a time in a growing sequence; rebuild only those.
+   * - 'spot': the pattern comes back with 1-3 tiles turned; tap the ones that changed.
+   */
+  kind?: 'echo' | 'spot';
+  /**
+   * Square boards with a custom outline: one string per row, 'X' = tile, '.' = empty.
+   * `rows` must then hold the tile count of each row (e.g. heart: [4, 5, 3, 1]).
+   */
+  mask?: string[];
 };
 
 export type Round = {
@@ -48,11 +59,14 @@ export type Round = {
   target: number[];
   /** Starting turns per tile on the board. */
   start: number[];
-  /** Order tiles light up in for 'flash' reveal. */
+  /** Order tiles light up in for 'flash' reveal (and the Echo sequence). */
   flashOrder: number[];
+  /** Spot the Change: the indexes of the tiles that were turned, and the turns shown on the board. */
+  changed: number[];
+  spotTurns: number[];
 };
 
-const randInt = (n: number) => Math.floor(Math.random() * n);
+export const randInt = (n: number) => Math.floor(Math.random() * n);
 
 export function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -155,7 +169,11 @@ export function createRound(def: LevelDef): Round {
     start = Array.from({ length: count }, () => randInt(sides));
   } while (start.filter((t, i) => t === target[i]).length > Math.floor(count / 4));
 
-  return { def, pattern, tiles, target, start, flashOrder: shuffle([...Array(count).keys()]) };
+  // Spot the Change: turn 1-3 random tiles away from the pattern.
+  const changed = def.kind === 'spot' ? shuffle([...Array(count).keys()]).slice(0, 1 + randInt(3)) : [];
+  const spotTurns = target.map((t, i) => (changed.includes(i) ? (t + 1 + randInt(sides - 1)) % sides : t));
+
+  return { def, pattern, tiles, target, start, flashOrder: shuffle([...Array(count).keys()]), changed, spotTurns };
 }
 
 /** What a tile looks like after `t` turns: wedge k shows base[(k - t) mod n]. */
@@ -221,4 +239,30 @@ export function formatTime(ms: number) {
   const m = Math.floor(tenths / 600);
   const sec = Math.floor((tenths % 600) / 10);
   return `${m}:${String(sec).padStart(2, '0')}.${tenths % 10}`;
+}
+
+// ---------- Spot the Change ----------
+
+/**
+ * Stars by mistakes (a missed change or a wrong mark each count as one):
+ * none = 2 stars (3 if under par), exactly one with at least one change found = 1, else 0.
+ */
+export function spotStars(found: number, changes: number, wrongMarks: number, seconds: number, parSeconds: number) {
+  const mistakes = changes - found + wrongMarks;
+  if (mistakes === 0) return seconds <= parSeconds ? 3 : 2;
+  if (mistakes === 1 && found > 0) return 1;
+  return 0;
+}
+
+// ---------- Echo ----------
+
+/** Milliseconds each tile stays lit in Echo. */
+export const ECHO_MS = 900;
+
+/** Echo stars from how many tiles of the sequence you repeated: all = 3, all but 1-2 = 2, half = 1. */
+export function echoStars(cleared: number, total: number) {
+  if (cleared >= total) return 3;
+  if (cleared >= total - 2) return 2;
+  if (cleared >= Math.ceil(total / 2)) return 1;
+  return 0;
 }

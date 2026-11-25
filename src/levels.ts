@@ -21,6 +21,19 @@ export const LEVELS: LevelDef[] = [
     parSeconds: 35,
   },
   {
+    id: 14,
+    title: 'Cubes',
+    tag: 'Three faces, three turns',
+    shape: 'hex', // a hexagon tile with 3 colors is drawn as a cube
+    rows: [3, 4, 3],
+    palette: PRIMARY,
+    seconds: 15,
+    reveal: 'all',
+    pattern: 'random',
+    hints: 2,
+    parSeconds: 30,
+  },
+  {
     id: 10,
     title: 'Triangles',
     tag: 'Three colors, three turns',
@@ -32,6 +45,20 @@ export const LEVELS: LevelDef[] = [
     pattern: 'random',
     hints: 2,
     parSeconds: 25,
+  },
+  {
+    id: 11,
+    title: 'Heart',
+    tag: 'Thirteen tiles in a heart',
+    shape: 'square',
+    rows: [4, 5, 3, 1],
+    mask: ['XX.XX', 'XXXXX', '.XXX.', '..X..'],
+    palette: CLASSIC,
+    seconds: 20,
+    reveal: 'all',
+    pattern: 'random',
+    hints: 3,
+    parSeconds: 45,
   },
   {
     id: 4,
@@ -58,6 +85,20 @@ export const LEVELS: LevelDef[] = [
     pattern: 'random',
     hints: 2,
     parSeconds: 30,
+  },
+  {
+    id: 12,
+    title: 'Echo',
+    tag: 'Repeat a growing sequence',
+    shape: 'square',
+    rows: [3, 3, 3],
+    palette: CLASSIC,
+    seconds: 0, // Echo times itself: each tile of the step flashes for ECHO_MS
+    reveal: 'all',
+    pattern: 'random',
+    hints: 0,
+    parSeconds: 0,
+    kind: 'echo',
   },
   {
     id: 6,
@@ -87,12 +128,26 @@ export const LEVELS: LevelDef[] = [
     parSeconds: 40,
     transform: 'turn',
   },
+  {
+    id: 13,
+    title: 'Spot the Change',
+    tag: 'Find the tiles that turned',
+    shape: 'square',
+    rows: [3, 3, 3],
+    palette: CLASSIC,
+    seconds: 8,
+    reveal: 'all',
+    pattern: 'random',
+    hints: 0,
+    parSeconds: 12,
+    kind: 'spot',
+  },
 ];
 
 /** How levels are grouped in the New Game sheet. */
 export const GROUPS: { title: string; ids: number[] }[] = [
-  { title: 'Shapes', ids: [8, 10, 4] },
-  { title: 'Twists', ids: [5, 6, 7] },
+  { title: 'Shapes', ids: [8, 14, 10, 11, 4] },
+  { title: 'Twists', ids: [5, 12, 6, 7, 13] },
 ];
 
 // ---------- Classic boards: collect stars to open the next size ----------
@@ -148,7 +203,8 @@ const SURVIVAL_STAGES: [cols: number, rows: number, seconds: number][] = [
 ];
 
 /** The two Endless games: Survival grows each round; Classic Survival stays 3 by 3, 10 seconds. */
-export type EndlessMode = 'grow' | 'classic';
+/** 'league' is a League Run: same rules as Survival, scored for the weekly League. */
+export type EndlessMode = 'grow' | 'classic' | 'league';
 
 export const ENDLESS: { mode: EndlessMode; title: string; line: string }[] = [
   { mode: 'grow', title: 'Survival', line: 'The board grows each round. One wrong tile ends the run.' },

@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MAX_WIDTH, useFit } from './layout';
-import { INK, WOOD } from './theme';
+import { WOOD } from './theme';
 import { type, WoodGrain } from './ui';
 
 const useNativeDriver = Platform.OS !== 'web';
@@ -65,7 +65,7 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
           <Pressable style={{ flex: 1 }} onPress={api.close} accessibilityLabel="Close" />
         </Animated.View>
-        <Animated.View style={[styles.sheet, { height: sheetH, transform: [{ translateY: ty }] }]} {...api.pan.panHandlers}>
+        <Animated.View style={[styles.sheet, { height: sheetH, backgroundColor: WOOD.drawer, borderColor: WOOD.birchLight, transform: [{ translateY: ty }] }]} {...api.pan.panHandlers}>
           <WoodGrain />
           {/* Grab area: the handle and title can always be dragged */}
           <View style={styles.grab} {...api.grab.panHandlers}>
@@ -96,15 +96,13 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MAX_WIDTH,
     alignSelf: 'center',
-    backgroundColor: WOOD.drawer,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderTopWidth: 4,
-    borderColor: WOOD.birchLight,
     paddingHorizontal: 18,
     overflow: 'hidden',
   },
   grab: { paddingTop: 10, paddingBottom: 4 },
   handle: { alignSelf: 'center', width: 54, height: 6, borderRadius: 3, backgroundColor: 'rgba(90,52,21,0.35)', marginBottom: 12 },
-  title: { fontSize: 30, color: INK.main },
+  title: { fontSize: 30 },
 });

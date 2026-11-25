@@ -1,0 +1,191 @@
+import { ReactNode, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Meta } from './meta';
+import { Sheet } from './Sheet';
+import { INK, PAINT } from './theme';
+import { BackIcon, Block, type } from './ui';
+
+type Toggle = { label: string; value: boolean; onChange: (v: boolean) => void; line?: string };
+
+type Props = {
+  meta: Meta;
+  premium: boolean;
+  onBack: () => void;
+  onSettings: (s: Partial<Meta['settings']>) => void;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onDeleteAccount: () => void;
+  onOpenPaywall: () => void;
+  onRestore: () => boolean;
+  onReplayTutorial: () => void;
+  onShowRules: () => void;
+  // testing (remove before release)
+  testing: {
+    unlockAll: boolean;
+    onToggleUnlockAll: () => void;
+    onTogglePremium: () => void;
+    onAddCrowns: () => void;
+    onAddStars: () => void;
+    onWeeklyResults: () => void;
+    onResetAll: () => void;
+  };
+};
+
+/** Settings: account, purchases, notifications, sound & haptics, accessibility, help, legal, about. */
+export function Settings(p: Props) {
+  const s = p.meta.settings;
+  const [deleting, setDeleting] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={styles.header}>
+        <Pressable onPress={p.onBack} style={styles.back} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}>
+          <BackIcon />
+        </Pressable>
+        <Text style={[type.display, { fontSize: 22 }]}>Settings</Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <Group title="Account">
+          {p.meta.profile.signedIn ? (
+            <>
+              <Row label={`Signed in as ${p.meta.profile.name}`} />
+              <Row label="Sign out" onPress={p.onSignOut} line="Your progress stays in your account. This phone goes back to a guest." />
+              <Row label="Delete account" danger onPress={() => setDeleting(true)} />
+            </>
+          ) : (
+            <Row label="Create account or sign in" onPress={p.onSignIn} line="Keep your progress on any phone and join the League." />
+          )}
+        </Group>
+
+        <Group title="Purchases">
+          {p.premium ? <Row label="Premium: active" /> : <Row label="Get Premium" onPress={p.onOpenPaywall} />}
+          <Row label="Restore purchases" onPress={() => setNote(p.onRestore() ? 'Premium restored.' : 'No purchases found for this store account.')} />
+          {note && <Text style={[type.body, styles.note]}>{note}</Text>}
+        </Group>
+
+        <Group title="Notifications">
+          {(
+            [
+              ['weekStart', 'A new League week started'],
+              ['runsReminder', 'Daily runs reminder'],
+              ['weekEnding', 'The week is ending soon'],
+              ['results', 'Weekly results are in'],
+            ] as [keyof Meta['settings']['notify'], string][]
+          ).map(([k, label]) => (
+            <ToggleRow key={k} label={label} value={s.notify[k]} onChange={(v) => p.onSettings({ notify: { ...s.notify, [k]: v } })} />
+          ))}
+          <Text style={[type.body, styles.note]}>Notifications start working once the League is online.</Text>
+        </Group>
+
+        <Group title="Sound and haptics">
+          <ToggleRow label="Sounds" value={s.sound} onChange={(v) => p.onSettings({ sound: v })} line="Sounds are coming soon." />
+          <ToggleRow label="Vibration" value={s.haptics} onChange={(v) => p.onSettings({ haptics: v })} line="A light tap when tiles turn and when you check." />
+        </Group>
+
+        <Group title="Accessibility">
+          <ToggleRow label="Tile symbols" value={s.symbols} onChange={(v) => p.onSettings({ symbols: v })} line="Shapes on each color to help with color blindness (coming soon)." />
+        </Group>
+
+        <Group title="Help">
+          <Row label="How to play" onPress={p.onReplayTutorial} line="Replay the short tutorial." />
+          <Row label="How the League works" onPress={p.onShowRules} />
+          <Row label="Contact support" onPress={() => setNote('Support email coming before launch.')} />
+        </Group>
+
+        <Group title="Legal">
+          <Row label="Privacy policy" onPress={() => setNote('The privacy policy will be linked here before launch.')} />
+          <Row label="Terms of use" onPress={() => setNote('The terms will be linked here before launch.')} />
+        </Group>
+
+        <Group title="About">
+          <Row label="Twirly Tiles, version 1.0.0" />
+        </Group>
+
+        <Group title="Testing (removed before release)">
+          <ToggleRow label="Unlock everything" value={p.testing.unlockAll} onChange={p.testing.onToggleUnlockAll} />
+          <ToggleRow label="Premium" value={p.premium} onChange={p.testing.onTogglePremium} />
+          <Row label="+50 crowns" onPress={p.testing.onAddCrowns} />
+          <Row label="+100 stars" onPress={p.testing.onAddStars} />
+          <Row label="End the League week now" onPress={p.testing.onWeeklyResults} line="Shows the weekly results ceremony with your current place." />
+          <Row label="Reset everything" danger onPress={p.testing.onResetAll} line="Wipes all progress on this phone, like a fresh install." />
+        </Group>
+      </ScrollView>
+
+      <Sheet visible={deleting} onClose={() => setDeleting(false)} title="Delete account">
+        <View style={{ gap: 10, marginTop: 6 }}>
+          <Text style={[type.body, { fontSize: 15, lineHeight: 21 }]}>
+            This deletes your name, League history, trophies, titles and saved progress from your account. Premium stays with your store account and can be restored.
+          </Text>
+          <Text style={[type.bold, { fontSize: 15 }]}>Type DELETE to confirm.</Text>
+          <TextInput
+            value={confirm}
+            onChangeText={setConfirm}
+            autoCapitalize="characters"
+            style={[styles.input, { color: INK.main, borderColor: INK.soft }]}
+            accessibilityLabel="Type DELETE to confirm"
+          />
+          <Block
+            paint="red"
+            label="Delete my account"
+            disabled={confirm !== 'DELETE'}
+            onPress={() => {
+              setDeleting(false);
+              setConfirm('');
+              p.onDeleteAccount();
+            }}
+          />
+        </View>
+      </Sheet>
+    </View>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ marginTop: 18 }}>
+      <Text style={[type.display, { fontSize: 17, color: INK.soft, marginBottom: 6 }]}>{title}</Text>
+      <View style={styles.group}>{children}</View>
+    </View>
+  );
+}
+
+function Row({ label, onPress, line, danger }: { label: string; onPress?: () => void; line?: string; danger?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={styles.row} accessibilityRole={onPress ? 'button' : undefined}>
+      <View style={{ flex: 1 }}>
+        <Text style={[type.bold, { fontSize: 16 }, danger && { color: PAINT.red.face }]}>{label}</Text>
+        {line && <Text style={[type.body, { fontSize: 13, marginTop: 1 }]}>{line}</Text>}
+      </View>
+      {onPress && <Text style={[type.display, { fontSize: 18, color: INK.soft }]}>›</Text>}
+    </Pressable>
+  );
+}
+
+function ToggleRow({ label, value, onChange, line }: Toggle) {
+  return (
+    <Pressable onPress={() => onChange(!value)} style={styles.row} accessibilityRole="switch" accessibilityState={{ checked: value }}>
+      <View style={{ flex: 1 }}>
+        <Text style={[type.bold, { fontSize: 16 }]}>{label}</Text>
+        {line && <Text style={[type.body, { fontSize: 13, marginTop: 1 }]}>{line}</Text>}
+      </View>
+      <View style={[styles.switch, { backgroundColor: value ? PAINT.green.face : 'rgba(122,75,34,0.25)' }]}>
+        <View style={[styles.knob, value && { transform: [{ translateX: 18 }] }]} />
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12 },
+  back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(122,75,34,0.16)' },
+  body: { paddingHorizontal: 20, paddingBottom: 40 },
+  group: { backgroundColor: 'rgba(255,240,210,0.35)', borderRadius: 14, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderColor: 'rgba(122,75,34,0.12)' },
+  note: { fontSize: 13, paddingHorizontal: 14, paddingVertical: 8 },
+  switch: { width: 42, height: 24, borderRadius: 12, padding: 3 },
+  knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff' },
+  input: { borderWidth: 2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 18, fontFamily: 'Grandstander_700Bold', backgroundColor: 'rgba(255,240,210,0.5)' },
+});

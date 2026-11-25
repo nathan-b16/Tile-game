@@ -1,12 +1,27 @@
-import { ReactNode } from 'react';
+import { memo, ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import type { LevelDef } from './game';
 import { gridLayout, tileHeight } from './layout';
-import { FONT, INK, Paint, PAINT, WOOD } from './theme';
+import { FONT, INK, LOOK, Paint, PAINT, WOOD } from './theme';
 
-/** Faint wood grain drawn behind every screen. */
+/**
+ * The background drawing behind every screen: faint wood grain, or weathered painted planks
+ * when the equipped wood has `pattern: 'planks'` (see skins.ts).
+ */
 export function WoodGrain() {
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  if (LOOK.pattern === 'planks') {
+    return (
+      <View
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+        onLayout={(e) => setSize({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}
+      >
+        {size.w > 0 && <PaintedPlanks w={size.w} h={size.h} paint={WOOD.birch} chip={LOOK.chip} />}
+      </View>
+    );
+  }
   const lines = [12, 31, 47, 66, 88, 104, 127, 149, 171, 188];
   return (
     <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 200" preserveAspectRatio="none" pointerEvents="none">
@@ -24,6 +39,67 @@ export function WoodGrain() {
 }
 
 /**
+ * Weathered painted planks: vertical boards with dark gaps, slightly different shades per board,
+ * grain streaks, and chipped paint showing bare wood. Same pattern every time (seeded), drawn at
+ * real pixel size so chips stay round on any screen.
+ */
+/** Repeatable pseudo-random numbers in [0, 1): the same seed always gives the same pattern. */
+function seededRandom(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+const PaintedPlanks = memo(function PaintedPlanks({ w, h, paint, chip }: { w: number; h: number; paint: string; chip: string }) {
+  const rnd = seededRandom(1234);
+  const plankW = 38;
+  const out: ReactNode[] = [];
+  let key = 0;
+  for (let x = -6; x < w; x += plankW) {
+    // board shade
+    const shade = rnd();
+    out.push(<Rect key={key++} x={x} y={0} width={plankW} height={h} fill={shade > 0.5 ? '#fff' : '#000'} opacity={0.02 + Math.abs(shade - 0.5) * 0.12} />);
+    // grain streaks
+    for (let g = 0; g < 5; g++) {
+      const gx = x + 3 + rnd() * (plankW - 6);
+      const gy = rnd() * h;
+      out.push(<Rect key={key++} x={gx} y={gy} width={0.8 + rnd()} height={40 + rnd() * h * 0.5} fill={rnd() > 0.5 ? '#fff' : '#000'} opacity={0.06} />);
+    }
+    // chipped paint: small irregular patches and long thin scratches of bare wood
+    const chips = Math.round((h / 100) * (1 + rnd() * 2));
+    for (let c = 0; c < chips; c++) {
+      const cx = x + 4 + rnd() * (plankW - 8);
+      const cy = rnd() * h;
+      const rx = 1.5 + rnd() * (rnd() > 0.85 ? 9 : 4);
+      const ry = rx * (1.2 + rnd() * 2.5);
+      const n = 7;
+      const pts = Array.from({ length: n }, (_, k) => {
+        const a = (k / n) * Math.PI * 2;
+        const j = 0.6 + rnd() * 0.6;
+        return `${(cx + Math.cos(a) * rx * j).toFixed(1)},${(cy + Math.sin(a) * ry * j).toFixed(1)}`;
+      }).join(' ');
+      out.push(<Polygon key={key++} points={pts} fill={chip} opacity={0.55 + rnd() * 0.4} />);
+    }
+    for (let sct = 0; sct < 3; sct++) {
+      const sx = x + 3 + rnd() * (plankW - 6);
+      const sy = rnd() * h;
+      out.push(<Rect key={key++} x={sx} y={sy} width={1 + rnd() * 1.5} height={8 + rnd() * 34} rx={0.8} fill={chip} opacity={0.5 + rnd() * 0.3} />);
+    }
+    // the gap between boards, with a light edge on the next board
+    out.push(<Rect key={key++} x={x + plankW - 1.5} y={0} width={2} height={h} fill="#000" opacity={0.55} />);
+    out.push(<Rect key={key++} x={x + plankW + 0.5} y={0} width={1} height={h} fill="#fff" opacity={0.12} />);
+  }
+  return (
+    <Svg width={w} height={h}>
+      <Rect x={0} y={0} width={w} height={h} fill={paint} />
+      {out}
+    </Svg>
+  );
+});
+
+/**
  * The wooden tray: a raised birch frame with a dark groove the tiles sit in.
  * Triangle boards get a triangle-shaped tray (pass `shape` and the board's `boardWidth`).
  */
@@ -34,6 +110,7 @@ export function Tray({
   shape,
   boardWidth,
   rows,
+  mask,
 }: {
   children: ReactNode;
   pad?: number;
@@ -42,7 +119,16 @@ export function Tray({
   boardWidth?: number;
   /** Hexagon boards: tiles per row, so the tray can follow the honeycomb outline. */
   rows?: number[];
+  /** Square boards with a custom outline (heart): the tray follows it. */
+  mask?: string[];
 }) {
+  if (shape === 'square' && boardWidth && rows && mask) {
+    return (
+      <MaskTray pad={pad} width={boardWidth} rows={rows} mask={mask} style={style}>
+        {children}
+      </MaskTray>
+    );
+  }
   if (shape === 'hex' && boardWidth && rows) {
     return (
       <HexTray pad={pad} width={boardWidth} rows={rows} style={style}>
@@ -58,8 +144,8 @@ export function Tray({
     );
   }
   return (
-    <View style={[styles.trayOuter, { padding: pad }, style]}>
-      <View style={styles.trayGroove}>{children}</View>
+    <View style={[styles.trayOuter, { padding: pad, backgroundColor: WOOD.birchLight, borderColor: WOOD.birchEdge }, style]}>
+      <View style={[styles.trayGroove, { backgroundColor: WOOD.groove }]}>{children}</View>
     </View>
   );
 }
@@ -132,6 +218,40 @@ function HexTray({ children, pad, width, rows, style }: { children: ReactNode; p
         {layer(frame - 3, depth, WOOD.birchEdge, 6)}
         {layer(frame - 3, 0, WOOD.birchLight, 6)}
         {layer(3, 0, WOOD.groove, 3)}
+      </Svg>
+      <View style={{ position: 'absolute', left: frame, top: frame }}>{children}</View>
+    </View>
+  );
+}
+
+/**
+ * Tray for square boards with a custom outline (heart): every tile gets a slightly bigger
+ * rounded square behind it, so the frame and groove follow the outline.
+ */
+function MaskTray({ children, pad, width, rows, mask, style }: { children: ReactNode; pad: number; width: number; rows: number[]; mask: string[]; style?: ViewStyle }) {
+  const { tiles, tileW, boardH } = gridLayout({ shape: 'square', rows, mask }, width);
+  const frame = pad + 8;
+  const depth = 5;
+  const W = width + frame * 2;
+  const H = boardH + frame * 2;
+  const layer = (grow: number, dy: number, color: string, radius: number) =>
+    tiles.map((t, i) => (
+      <Rect
+        key={i}
+        x={t.x + frame - grow}
+        y={t.y + frame - grow + dy}
+        width={tileW + grow * 2}
+        height={tileW + grow * 2}
+        rx={radius}
+        fill={color}
+      />
+    ));
+  return (
+    <View style={[{ width: W, height: H + depth }, style]}>
+      <Svg width={W} height={H + depth} style={StyleSheet.absoluteFill}>
+        {layer(frame, depth, WOOD.birchEdge, 12)}
+        {layer(frame, 0, WOOD.birchLight, 12)}
+        {layer(4, 0, WOOD.groove, 5)}
       </Svg>
       <View style={{ position: 'absolute', left: frame, top: frame }}>{children}</View>
     </View>
@@ -270,7 +390,7 @@ export function BackIcon({ size = 22, color = INK.main }: { size?: number; color
 }
 
 /** Tiny picture of a board's shape, used in the games drawer instead of "3×3" text chips. */
-export function BoardGlyph({ shape, rows, size = 34 }: { shape: 'square' | 'hex' | 'tri'; rows: number[]; size?: number }) {
+export function BoardGlyph({ shape, rows, mask, size = 34 }: { shape: 'square' | 'hex' | 'tri'; rows: number[]; mask?: string[]; size?: number }) {
   const R = rows.length;
   const C = Math.max(...rows);
   if (shape === 'tri') {
@@ -328,6 +448,21 @@ export function BoardGlyph({ shape, rows, size = 34 }: { shape: 'square' | 'hex'
     );
   }
   const cell = 6;
+  if (mask) {
+    const MC = mask[0].length;
+    const off = ((MC - mask.length) * cell) / 2;
+    return (
+      <Svg width={size} height={size} viewBox={`0 0 ${MC * cell} ${MC * cell}`}>
+        {mask.flatMap((line, r) =>
+          [...line].map((ch, c) =>
+            ch === 'X' ? (
+              <Rect key={`${r}-${c}`} x={c * cell + 0.7} y={r * cell + 0.7 + off} width={cell - 1.4} height={cell - 1.4} rx={1} fill={INK.soft} />
+            ) : null,
+          ),
+        )}
+      </Svg>
+    );
+  }
   return (
     <Svg width={size} height={size} viewBox={`0 0 ${C * cell} ${C * cell}`}>
       {Array.from({ length: R * C }, (_, i) => (
@@ -345,22 +480,118 @@ export function BoardGlyph({ shape, rows, size = 34 }: { shape: 'square' | 'hex'
   );
 }
 
-export const type = StyleSheet.create({
-  display: { fontFamily: FONT.display, color: INK.main },
-  bold: { fontFamily: FONT.bold, color: INK.main },
-  body: { fontFamily: FONT.body, color: INK.soft },
-});
+// ---------- Workshop cosmetics and icons ----------
+
+const TOY = ['#E2402F', '#2361D3', '#F7BD22', '#3F9E46'];
+
+/**
+ * Home-screen banner: a painted strip under the name. `id` is a BannerId from skins.ts.
+ * Patterns are drawn, not images, so they stay sharp at any width.
+ */
+export function Banner({ id, width, height = 22 }: { id: string; width: number; height?: number }) {
+  if (id === 'none' || width <= 0) return null;
+  const items: ReactNode[] = [];
+  if (id === 'pinwheels') {
+    const s = height - 6;
+    for (let i = 0, x = 4; x + s < width; i++, x += s + 8) {
+      const cx = x + s / 2;
+      const cy = height / 2;
+      const c = [[x, 3], [x + s, 3], [x + s, 3 + s], [x, 3 + s]];
+      for (let k = 0; k < 4; k++) {
+        const a = c[k];
+        const b = c[(k + 1) % 4];
+        items.push(<Polygon key={`${i}-${k}`} points={`${cx},${cy} ${a[0]},${a[1]} ${b[0]},${b[1]}`} fill={TOY[(k + i) % 4]} />);
+      }
+    }
+  } else if (id === 'stripes') {
+    const w = 14;
+    for (let i = 0, x = -height; x < width; i++, x += w) {
+      items.push(<Polygon key={i} points={`${x},${height} ${x + w},${height} ${x + w + height},0 ${x + height},0`} fill={TOY[i % 4]} />);
+    }
+  } else if (id === 'checker') {
+    const s = height / 2;
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0, x = 0; x < width; c++, x += s) {
+        items.push(<Rect key={`${r}-${c}`} x={x} y={r * s} width={s} height={s} fill={TOY[(c + r * 2) % 4]} />);
+      }
+    }
+  } else if (id === 'confetti') {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    for (let i = 0; i < Math.floor(width / 9); i++) {
+      const x = rnd() * width;
+      const y = 3 + rnd() * (height - 6);
+      const a = rnd() * Math.PI * 2;
+      const r = 4 + rnd() * 2;
+      const pts = [0, 1, 2].map((k) => `${x + r * Math.cos(a + (k * 2 * Math.PI) / 3)},${y + r * Math.sin(a + (k * 2 * Math.PI) / 3)}`).join(' ');
+      items.push(<Polygon key={i} points={pts} fill={TOY[i % 4]} />);
+    }
+  }
+  return (
+    <View style={{ width, height, borderRadius: height / 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.35)' }}>
+      <Svg width={width} height={height}>{items}</Svg>
+    </View>
+  );
+}
+
+export function HammerIcon({ size = 20, color = INK.main }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x={10.5} y={9} width={3} height={13} rx={1.2} fill={PAINT.wood.side} />
+      <Path d="M5 4.5h11l3 2.5-3 2.5H5z" fill={color} />
+    </Svg>
+  );
+}
+
+export function ShieldIcon({ size = 20, filled = true }: { size?: number; filled?: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6z"
+        fill={filled ? PAINT.blue.face : 'none'}
+        stroke={filled ? PAINT.blue.side : INK.soft}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function TrophyIcon({ size = 28, color = INK.soft }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M7 3h10v4a5 5 0 0 1-10 0zM7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4M12 12v4M8 21h8l-1-5H9z"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+/** Text styles. Getters, so the ink color follows the equipped wood (see skins.ts). */
+export const type = {
+  get display() {
+    return { fontFamily: FONT.display, color: INK.main };
+  },
+  get bold() {
+    return { fontFamily: FONT.bold, color: INK.main };
+  },
+  get body() {
+    return { fontFamily: FONT.body, color: INK.soft };
+  },
+};
 
 const styles = StyleSheet.create({
   trayOuter: {
-    backgroundColor: WOOD.birchLight,
     borderRadius: 12,
     borderBottomWidth: 5,
     borderRightWidth: 2,
-    borderColor: WOOD.birchEdge,
   },
   trayGroove: {
-    backgroundColor: WOOD.groove,
     borderRadius: 5,
     padding: 4,
     borderTopWidth: 3,
