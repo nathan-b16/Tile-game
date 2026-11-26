@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Thank You · Twirly Tiles</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/site.css" />
+  <style>
+    main { min-height: 60vh; display: grid; place-items: center; padding-top: 20px; }
+    .box { max-width: 520px; text-align: center; }
+    .steps { text-align: left; margin-top: 20px; display: grid; gap: 8px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <svg viewBox="0 0 72 72" aria-hidden="true"><polygon points="36,36 0,0 72,0" fill="#E2402F" /><polygon points="36,36 72,0 72,72" fill="#2361D3" /><polygon points="36,36 72,72 0,72" fill="#F7BD22" /><polygon points="36,36 0,72 0,0" fill="#3F9E46" /><circle cx="36" cy="36" r="7" fill="#fff" /></svg>
+        <span>Twirly Tiles</span>
+      </a>
+      <nav class="nav"><a href="premium.html">Premium</a><a href="account.html" data-account-link>Sign in</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="box card strong">
+      <div data-waiting>
+        <div class="spinner" aria-hidden="true"></div>
+        <h2 style="margin-top:16px">Unlocking…</h2>
+        <p class="muted" style="margin-top:8px">Your payment went through. Adding it to your account, this takes a few seconds.</p>
+      </div>
+      <div data-done hidden>
+        <h1 data-title>You're Premium!</h1>
+        <p class="lead" style="margin-top:12px" data-line>It's already unlocked in the app.</p>
+        <ol class="steps">
+          <li>Open Twirly Tiles on your phone.</li>
+          <li>Make sure you're signed in with the same email (Me tab).</li>
+          <li>Everything is open. Have fun!</li>
+        </ol>
+        <a class="btn form-row" href="account.html">See your account</a>
+      </div>
+      <div data-slow hidden>
+        <h2>Almost there</h2>
+        <p class="muted" style="margin-top:8px">Your payment is done, but your account hasn't updated yet. It usually catches up within a minute. Check your <a href="account.html">Account</a> page, or open the app.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <nav><a href="premium.html">Premium</a><a href="account.html">Account</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="refunds.html">Refunds</a></nav>
+    <p>© 2026 Twirly Tiles</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/site.js"></script>
+  <script>
+    // Wait for the purchase webhook to update the account (usually a few seconds), then celebrate.
+    const product = new URLSearchParams(location.search).get('product');
+    const plus = product === 'plus_monthly';
+    const $ = (s) => document.querySelector(s);
+    if (plus) {
+      $('[data-title]').textContent = "You're Premium Plus!";
+      $('[data-line]').textContent = "It's already unlocked in the app, and your first 150 stars are waiting there.";
+    }
+    const started = Date.now();
+    (async function poll() {
+      const acc = await window.Twirly.loadAccount();
+      const ready = plus ? acc?.ent.plus_active : acc?.ent.premium;
+      if (ready) {
+        $('[data-waiting]').hidden = true;
+        $('[data-done]').hidden = false;
+      } else if (Date.now() - started > 30000) {
+        $('[data-waiting]').hidden = true;
+        $('[data-slow]').hidden = false;
+      } else setTimeout(poll, 1500);
+    })();
+  </script>
+</body>
+</html>

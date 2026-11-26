@@ -46,7 +46,7 @@ No banner, interstitial or rewarded ads in any tier. It keeps the wooden-toy fee
 
 ## Not for now
 
-- **Club / subscription:** not planned for now. Can come back later with monthly content, private leagues or stats.
+- **Club / subscription:** now being planned as **Premium Plus**, $9.99/month with monthly stars and more; see [accounts-and-payments-plan.md](accounts-and-payments-plan.md). Not decided yet: its name, whether it includes crowns, and its final price.
 - **Cosmetic packs** sold for money: not for now.
 - **Selling stars or crowns:** no. Both stay earn-only.
 
@@ -66,3 +66,4 @@ The League runs on a server with a monthly cost, but it's small per player: a Su
 
 - [league-plan.md](league-plan.md): league rewards, Carpentry Workshop items and prices.
 - [league-system.md](league-system.md): the full technical plan for accounts, servers and the weekly league.
+- [accounts-and-payments-plan.md](accounts-and-payments-plan.md): one account for app and web, profile fields, Premium and Premium Plus, web checkout, and how purchases reach the app.

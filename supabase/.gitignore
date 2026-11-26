@@ -1,0 +1,11 @@
+# Supabase
+.branches
+.temp
+
+# Function secrets (local values only; cloud secrets are set with `secrets set`)
+functions/.env
+
+# dotenvx
+.env.keys
+.env.local
+.env.*.local

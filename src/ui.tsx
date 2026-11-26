@@ -482,58 +482,6 @@ export function BoardGlyph({ shape, rows, mask, size = 34 }: { shape: 'square' |
 
 // ---------- Workshop cosmetics and icons ----------
 
-const TOY = ['#E2402F', '#2361D3', '#F7BD22', '#3F9E46'];
-
-/**
- * Home-screen banner: a painted strip under the name. `id` is a BannerId from skins.ts.
- * Patterns are drawn, not images, so they stay sharp at any width.
- */
-export function Banner({ id, width, height = 22 }: { id: string; width: number; height?: number }) {
-  if (id === 'none' || width <= 0) return null;
-  const items: ReactNode[] = [];
-  if (id === 'pinwheels') {
-    const s = height - 6;
-    for (let i = 0, x = 4; x + s < width; i++, x += s + 8) {
-      const cx = x + s / 2;
-      const cy = height / 2;
-      const c = [[x, 3], [x + s, 3], [x + s, 3 + s], [x, 3 + s]];
-      for (let k = 0; k < 4; k++) {
-        const a = c[k];
-        const b = c[(k + 1) % 4];
-        items.push(<Polygon key={`${i}-${k}`} points={`${cx},${cy} ${a[0]},${a[1]} ${b[0]},${b[1]}`} fill={TOY[(k + i) % 4]} />);
-      }
-    }
-  } else if (id === 'stripes') {
-    const w = 14;
-    for (let i = 0, x = -height; x < width; i++, x += w) {
-      items.push(<Polygon key={i} points={`${x},${height} ${x + w},${height} ${x + w + height},0 ${x + height},0`} fill={TOY[i % 4]} />);
-    }
-  } else if (id === 'checker') {
-    const s = height / 2;
-    for (let r = 0; r < 2; r++) {
-      for (let c = 0, x = 0; x < width; c++, x += s) {
-        items.push(<Rect key={`${r}-${c}`} x={x} y={r * s} width={s} height={s} fill={TOY[(c + r * 2) % 4]} />);
-      }
-    }
-  } else if (id === 'confetti') {
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-    for (let i = 0; i < Math.floor(width / 9); i++) {
-      const x = rnd() * width;
-      const y = 3 + rnd() * (height - 6);
-      const a = rnd() * Math.PI * 2;
-      const r = 4 + rnd() * 2;
-      const pts = [0, 1, 2].map((k) => `${x + r * Math.cos(a + (k * 2 * Math.PI) / 3)},${y + r * Math.sin(a + (k * 2 * Math.PI) / 3)}`).join(' ');
-      items.push(<Polygon key={i} points={pts} fill={TOY[i % 4]} />);
-    }
-  }
-  return (
-    <View style={{ width, height, borderRadius: height / 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.35)' }}>
-      <Svg width={width} height={height}>{items}</Svg>
-    </View>
-  );
-}
-
 export function HammerIcon({ size = 20, color = INK.main }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">

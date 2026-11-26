@@ -57,18 +57,23 @@ export async function loadSave(): Promise<Save> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return EMPTY_SAVE;
-    const data = JSON.parse(raw) as Partial<Save>;
-    return {
-      ...EMPTY_SAVE,
-      ...data,
-      owned: { ...EMPTY_SAVE.owned, ...data.owned },
-      equipped: { ...EMPTY_SAVE.equipped, ...data.equipped },
-      survivalBest: { ...EMPTY_SAVE.survivalBest, ...data.survivalBest },
-      meta: mergeMeta(data.meta),
-    };
+    return normalizeSave(JSON.parse(raw));
   } catch {
     return EMPTY_SAVE;
   }
+}
+
+/** Fill in anything missing from an older or partial save (also used for the cloud save). */
+export function normalizeSave(raw: unknown): Save {
+  const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<Save>;
+  return {
+    ...EMPTY_SAVE,
+    ...data,
+    owned: { ...EMPTY_SAVE.owned, ...data.owned },
+    equipped: { ...EMPTY_SAVE.equipped, ...data.equipped },
+    survivalBest: { ...EMPTY_SAVE.survivalBest, ...data.survivalBest },
+    meta: mergeMeta(data.meta),
+  };
 }
 
 export async function writeSave(save: Save) {

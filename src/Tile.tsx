@@ -1,9 +1,8 @@
-import { ReactNode, useEffect, useId, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
+import Svg, { Path, Polygon } from 'react-native-svg';
 import { ColorName, COLORS, Shape } from './game';
 import { tileHeight } from './layout';
-import { LOOK } from './theme';
 
 export type Badge = { color: string; content: ReactNode };
 
@@ -25,9 +24,38 @@ type Props = {
   badge?: Badge;
   /** Triangles only: point-down instead of point-up. */
   down?: boolean;
-  /** Show this finish instead of the equipped one (Workshop previews). */
-  finish?: string;
+  /** Tile animation (Workshop) played when the tile first appears. Leave out for none. */
+  enterKind?: EnterKind;
+  /** Milliseconds before this tile's animation starts (makes the wave across the board). */
+  enterDelay?: number;
+  /**
+   * Check reveal: after this delay the ✓/✗ badge and outline pop in, and the tile hops (right)
+   * or shakes (wrong). Leave out to show the result at once (Endless).
+   */
+  check?: { ok: boolean; delay: number };
 };
+
+/** How long one tile's check reveal takes. */
+export const CHECK_MS = 420;
+
+/**
+ * Tile animations, played when the next puzzle's board appears:
+ * flip = turns over from a bare-wood back, spin = spins in from nothing,
+ * tumble = drops in from above with a bounce, gold = pops up in a gold sparkle.
+ */
+export type EnterKind = 'flip' | 'spin' | 'tumble' | 'gold';
+
+/** How long one tile's animation takes. */
+export const ENTER_MS: Record<EnterKind, number> = { flip: 460, spin: 520, tumble: 650, gold: 620 };
+
+const ENTER_EASING: Record<EnterKind, (t: number) => number> = {
+  flip: Easing.inOut(Easing.quad),
+  spin: Easing.out(Easing.back(1.3)),
+  tumble: Easing.bounce,
+  gold: Easing.out(Easing.quad),
+};
+
+const GOLD = '#E8B931';
 
 const useNativeDriver = Platform.OS !== 'web';
 /** Unpainted wood — what a tile looks like while hidden in the flash reveal. */
@@ -52,13 +80,30 @@ function shapePoints(shape: Shape, w: number, h: number, inset = 0, down = false
 
 const toStr = (pts: { x: number; y: number }[]) => pts.map((p) => `${p.x},${p.y}`).join(' ');
 
-export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, finish: finishProp }: Props) {
-  const finish = finishProp ?? LOOK.finish;
-  const gradId = 'gloss' + useId().replace(/[^a-zA-Z0-9]/g, '');
+export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check }: Props) {
   const [anim] = useState(() => new Animated.Value(turns));
   const [flash] = useState(() => new Animated.Value(hidden ? 0 : 1));
+  // Entrance animation: 0 = not yet in, 1 = settled. Without one the tile starts settled.
+  const [enter] = useState(() => new Animated.Value(enterKind ? 0 : 1));
+  // Check reveal: 0 = result not shown yet, 1 = shown.
+  const [chk] = useState(() => new Animated.Value(check ? 0 : 1));
   const sides = colors.length;
   const height = tileHeight(shape, width);
+  const checkDelay = check?.delay;
+
+  useEffect(() => {
+    if (checkDelay === undefined) return;
+    const a = Animated.timing(chk, { toValue: 1, duration: CHECK_MS, delay: checkDelay, easing: Easing.linear, useNativeDriver });
+    a.start();
+    return () => a.stop();
+  }, [checkDelay, chk]);
+
+  useEffect(() => {
+    if (!enterKind) return;
+    const a = Animated.timing(enter, { toValue: 1, duration: ENTER_MS[enterKind], delay: enterDelay, easing: ENTER_EASING[enterKind], useNativeDriver });
+    a.start();
+    return () => a.stop();
+  }, [enterKind, enterDelay, enter]);
 
   useEffect(() => {
     Animated.timing(anim, {
@@ -98,8 +143,34 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
       </Svg>
     );
 
+  const step = (input: number[], output: number[] | string[]) => enter.interpolate({ inputRange: input, outputRange: output as number[] });
+  const enterStyle =
+    enterKind === 'flip'
+      ? // Card flip: the back turns away (0 → 90°), then the painted side turns in (90° → 0).
+        { transform: [{ perspective: 500 }, { rotateY: step([0, 0.5, 1], ['0deg', '90deg', '0deg']) }] }
+      : enterKind === 'spin'
+        ? { transform: [{ rotate: step([0, 1], ['-270deg', '0deg']) }, { scale: step([0, 1], [0, 1]) }] }
+        : enterKind === 'tumble'
+          ? { opacity: step([0, 0.12, 1], [0, 1, 1]), transform: [{ translateY: step([0, 1], [-height * 4, 0]) }] }
+          : enterKind === 'gold'
+            ? { transform: [{ scale: step([0, 0.55, 0.8, 1], [0, 1.18, 0.95, 1]) }] }
+            : null;
+  // Check reveal: right tiles hop, wrong tiles shake; the mark pops in with a little overshoot.
+  const checkStyle = !check
+    ? null
+    : check.ok
+      ? { transform: [{ scale: chk.interpolate({ inputRange: [0, 0.35, 0.7, 1], outputRange: [1, 1.12, 0.97, 1] }) }] }
+      : { transform: [{ translateX: chk.interpolate({ inputRange: [0, 0.15, 0.3, 0.45, 0.6, 0.75, 1], outputRange: [0, -6, 6, -5, 4, -2, 0] }) }] };
+  const markOpacity = chk.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 1, 1] });
+  const markScale = chk.interpolate({ inputRange: [0, 0.4, 0.7, 1], outputRange: [0, 1.3, 0.9, 1] });
+
+  const backOpacity = step([0, 0.5, 0.501, 1], [1, 1, 0, 0]);
+  const goldOpacity = step([0, 0.45, 1], [1, 0.85, 0]);
+  const sparkle = step([0, 0.4, 0.7, 1], [0, 0, 1, 0]);
+  const sparkleScale = step([0.4, 1], [0.3, 1.7]);
+
   return (
-    <View style={{ position: 'absolute', left: x, top: y, width, height }}>
+    <Animated.View style={[{ position: 'absolute', left: x, top: y, width, height }, enterStyle, checkStyle]}>
       {blank}
       <Animated.View style={{ width, height, opacity: flash, transform: [{ rotate }] }}>
         {shape === 'square' ? (
@@ -153,38 +224,6 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
         )}
       </Animated.View>
 
-      {/* Finish (Workshop cosmetic): a layer over the colors that doesn't turn with the tile */}
-      {finish !== 'standard' && (
-        <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-          {finish === 'lacquer' && (
-            <Defs>
-              <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#fff" stopOpacity={0.55} />
-                <Stop offset="0.5" stopColor="#fff" stopOpacity={0.08} />
-                <Stop offset="1" stopColor="#fff" stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-          )}
-          {(() => {
-            const fill =
-              finish === 'lacquer'
-                ? `url(#${gradId})`
-                : finish === 'chalk'
-                  ? 'rgba(255,255,255,0.18)'
-                  : finish === 'pastel'
-                    ? 'rgba(255,255,255,0.4)'
-                    : 'none';
-            const gold = finish === 'goldEdge';
-            const stroke = gold ? '#E8C15A' : 'none';
-            return shape === 'square' ? (
-              <Rect x={gold ? 1.5 : 0} y={gold ? 1.5 : 0} width={width - (gold ? 3 : 0)} height={height - (gold ? 3 : 0)} rx={4} fill={fill} stroke={stroke} strokeWidth={3} />
-            ) : (
-              <Polygon points={pts(gold ? 1.5 : 0)} fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
-            );
-          })()}
-        </Svg>
-      )}
-
       {/* Bevel: light always comes from above, so this layer doesn't rotate with the tile */}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         {shape === 'square' ? (
@@ -205,8 +244,29 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
         ]}
       />
 
+      {/* Flip over: the bare-wood back, until the flip passes halfway.
+          Gold burst: a gold coat that fades to show the colors. */}
+      {(enterKind === 'flip' || enterKind === 'gold') && (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: enterKind === 'flip' ? backOpacity : goldOpacity }]}>
+          {shape === 'square' ? (
+            <View style={[StyleSheet.absoluteFill, styles.bevel, { backgroundColor: enterKind === 'flip' ? HIDDEN : GOLD }]} />
+          ) : (
+            <Svg width={width} height={height}>
+              <Polygon points={pts()} fill={enterKind === 'flip' ? HIDDEN : GOLD} stroke="rgba(0,0,0,0.22)" strokeWidth={1.5} />
+            </Svg>
+          )}
+        </Animated.View>
+      )}
+      {enterKind === 'gold' && (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.center, { opacity: sparkle, transform: [{ scale: sparkleScale }] }]}>
+          <Svg width={width} height={width} viewBox="0 0 24 24">
+            <Path d="M12 1l2.2 8.8L23 12l-8.8 2.2L12 23l-2.2-8.8L1 12l8.8-2.2z" fill="#FFF4C2" />
+          </Svg>
+        </Animated.View>
+      )}
+
       {outline && (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: markOpacity }]}>
           {shape === 'square' ? (
             <View style={[StyleSheet.absoluteFill, styles.squareOutline, { borderColor: outline }]} />
           ) : (
@@ -214,11 +274,11 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
               <Polygon points={pts(2)} fill="none" stroke={outline} strokeWidth={4} />
             </Svg>
           )}
-        </View>
+        </Animated.View>
       )}
 
       {badge && (
-        <View
+        <Animated.View
           pointerEvents="none"
           style={[
             styles.badge,
@@ -229,11 +289,13 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
               left: width / 2 - badgeSize / 2,
               top: height / 2 - badgeSize / 2,
               backgroundColor: badge.color,
+              opacity: markOpacity,
+              transform: [{ scale: markScale }],
             },
           ]}
         >
           {badge.content}
-        </View>
+        </Animated.View>
       )}
 
       <Pressable
@@ -241,12 +303,13 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
         disabled={disabled}
         style={{ position: 'absolute', left: hitSide, right: hitSide, top: hitInset || hitSide, bottom: hitInset || hitSide }}
       />
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   squareClip: { overflow: 'hidden', borderRadius: 4 },
+  center: { alignItems: 'center', justifyContent: 'center' },
   squareOutline: { borderWidth: 4, borderRadius: 4 },
   bevel: {
     borderRadius: 4,

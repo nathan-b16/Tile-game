@@ -10,7 +10,20 @@ const useNativeDriver = Platform.OS !== 'web';
  * Wooden drawer that slides up from the bottom. Close it by swiping down (on the handle,
  * or anywhere once the list is scrolled to the top), tapping outside, or the back button.
  */
-export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({
+  visible,
+  onClose,
+  title,
+  children,
+  compact,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  /** Only as tall as its content (e.g. a player card), instead of most of the screen. */
+  compact?: boolean;
+}) {
   const { h, insets } = useFit();
   const sheetH = Math.round((h + insets.top) * 0.86);
   const [ty] = useState(() => new Animated.Value(2000));
@@ -65,21 +78,21 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
           <Pressable style={{ flex: 1 }} onPress={api.close} accessibilityLabel="Close" />
         </Animated.View>
-        <Animated.View style={[styles.sheet, { height: sheetH, backgroundColor: WOOD.drawer, borderColor: WOOD.birchLight, transform: [{ translateY: ty }] }]} {...api.pan.panHandlers}>
+        <Animated.View style={[styles.sheet, compact ? { maxHeight: sheetH } : { height: sheetH }, { backgroundColor: WOOD.drawer, borderColor: WOOD.birchLight, transform: [{ translateY: ty }] }]} {...api.pan.panHandlers}>
           <WoodGrain />
           {/* Grab area: the handle and title can always be dragged */}
           <View style={styles.grab} {...api.grab.panHandlers}>
             <View style={styles.handle} />
-            <Text style={[type.display, styles.title]}>{title}</Text>
+            {!!title && <Text style={[type.display, styles.title]}>{title}</Text>}
           </View>
           <ScrollView
-            style={{ flex: 1 }}
+            style={compact ? { flexGrow: 0 } : { flex: 1 }}
             showsVerticalScrollIndicator={false}
             scrollEventThrottle={16}
             onScroll={(e) => {
               scrollY.current = e.nativeEvent.contentOffset.y;
             }}
-            contentContainerStyle={{ paddingBottom: 28 + insets.bottom }}
+            contentContainerStyle={{ paddingBottom: (compact ? 16 : 28) + insets.bottom }}
           >
             {children}
           </ScrollView>

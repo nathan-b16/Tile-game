@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { formatTime, RunRecord } from './game';
-import { useFit } from './layout';
+import { NameBanner } from './banners';
 import { RankBadge } from './League';
 import { Meta, RANKS } from './meta';
 import { NameEditor, nameProblem } from './SignIn';
 import { Sheet } from './Sheet';
-import { INK, LOOK, PAINT } from './theme';
-import { Banner, Block, Carved, CrownIcon, StarIcon, TrophyIcon, type } from './ui';
+import { INK, LOOK, PAINT, WOOD } from './theme';
+import { Block, Carved, CrownIcon, StarIcon, TrophyIcon, type } from './ui';
 
 const RENAME_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
@@ -29,7 +29,6 @@ type Props = {
 
 /** "Me" tab: name, rank, title, trophies, titles, stats, League history. Settings from the gear. */
 export function Profile(p: Props) {
-  const { w } = useFit();
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState('');
   /** Days until the next free rename, worked out when the rename sheet opens. */
@@ -56,20 +55,15 @@ export function Profile(p: Props) {
           </Pressable>
         </View>
 
-        {LOOK.banner !== 'none' && <Banner id={LOOK.banner} width={w - 40} />}
-
-        {/* Name card */}
-        <View style={styles.card}>
-          {profile.signedIn ? (
-            <>
-              <View style={styles.nameRow}>
-                <RankBadge rank={league.rank} size={40} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[type.display, styles.name]} numberOfLines={1}>
-                    {profile.name}
-                  </Text>
-                  <Text style={[type.body, { fontSize: 14 }]}>{p.meta.title ?? `${league.rank} League`}</Text>
-                </View>
+        {/* Name card: your banner inside the frame, with your name, title and trophies on it */}
+        <View style={[styles.card, { backgroundColor: WOOD.birchLight }]}>
+          <NameBanner
+            id={LOOK.banner}
+            name={profile.signedIn ? (profile.name ?? '') : 'Guest'}
+            title={profile.signedIn ? p.meta.title : null}
+            trophies={profile.signedIn ? p.meta.trophies : []}
+            topRight={
+              profile.signedIn ? (
                 <Pressable
                   onPress={() => {
                     const next = profile.renamedAt ? profile.renamedAt + RENAME_DAYS * DAY : 0;
@@ -81,28 +75,31 @@ export function Profile(p: Props) {
                   accessibilityRole="button"
                   accessibilityLabel="Change name"
                 >
-                  <Svg width={20} height={20} viewBox="0 0 24 24">
-                    <Path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke={INK.main} strokeWidth={2} strokeLinejoin="round" />
+                  <Svg width={18} height={18} viewBox="0 0 24 24">
+                    <Path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke={INK.main} strokeWidth={2.2} strokeLinejoin="round" />
                   </Svg>
                 </Pressable>
-              </View>
+              ) : undefined
+            }
+          />
+          <View style={styles.cardBody}>
+            {profile.signedIn ? (
               <Text style={[type.body, styles.small]}>
                 Signed in with {profile.provider === 'apple' ? 'Apple' : profile.provider === 'google' ? 'Google' : 'email'}
                 {p.premium ? '. Premium' : ''}
               </Text>
-            </>
-          ) : (
-            <>
-              <Text style={[type.display, styles.name]}>Guest</Text>
-              <Text style={[type.body, { fontSize: 14, marginTop: 2 }]}>Create a free account to keep your progress on any phone and join the League.</Text>
-              <Block paint="red" label="Create account" onPress={p.onSignIn} style={{ marginTop: 12 }} />
-            </>
-          )}
-          {!p.premium && (
-            <Pressable onPress={p.onOpenPaywall} style={{ marginTop: 10 }}>
-              <Text style={[type.bold, { fontSize: 14, textDecorationLine: 'underline' }]}>Get Premium</Text>
-            </Pressable>
-          )}
+            ) : (
+              <>
+                <Text style={[type.body, { fontSize: 14 }]}>Create a free account to keep your progress on any phone and join the League.</Text>
+                <Block paint="red" label="Create account" onPress={p.onSignIn} style={{ marginTop: 12 }} />
+              </>
+            )}
+            {!p.premium && (
+              <Pressable onPress={p.onOpenPaywall} style={{ marginTop: 10 }}>
+                <Text style={[type.bold, { fontSize: 14, textDecorationLine: 'underline' }]}>Get Premium</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         {/* Wallet + stats */}
@@ -232,11 +229,10 @@ const styles = StyleSheet.create({
   body: { padding: 20, paddingBottom: 30 },
   topRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   gear: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(122,75,34,0.16)' },
-  card: { marginTop: 12, backgroundColor: 'rgba(255,240,210,0.35)', borderRadius: 16, padding: 16 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  name: { fontSize: 26, lineHeight: 32 },
-  edit: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(122,75,34,0.14)' },
-  small: { fontSize: 12, marginTop: 8 },
+  card: { marginTop: 8, borderRadius: 20, padding: 8, shadowColor: '#3A2313', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  cardBody: { paddingHorizontal: 8, paddingTop: 10, paddingBottom: 6 },
+  edit: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,240,210,0.85)' },
+  small: { fontSize: 13 },
   statsRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   count: { fontSize: 17 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },

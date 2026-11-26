@@ -5,7 +5,7 @@ import type { ColorName, LevelDef } from './game';
 import { INK, PAINT } from './theme';
 import { BulbIcon } from './ui';
 import { boardLayout, Pos } from './layout';
-import { Badge, Tile } from './Tile';
+import { Badge, ENTER_MS, EnterKind, Tile } from './Tile';
 
 export const GREEN = PAINT.green.face;
 export const RED = PAINT.red.face;
@@ -44,13 +44,41 @@ type Props = {
   active?: number[];
   /** Spot the Change: tiles the player has marked as changed (blue outline). */
   marked?: number[];
+  /** Tile animation played as the board appears (see EnterKind). */
+  enter?: EnterKind;
+  /** Reveal the check results tile by tile, in reading order (not used in Endless). */
+  revealCheck?: boolean;
 };
 
+/**
+ * When each tile's animation starts, so the tiles go in a wave:
+ * flip and spin sweep from the top-left corner, tumble stacks from the bottom row up,
+ * gold bursts out from the middle.
+ */
+export function enterDelay(kind: EnterKind, p: Pos, tileW: number, boardW: number, boardH: number) {
+  const col = p.x / tileW;
+  const row = p.y / tileW;
+  const fromMiddle = Math.hypot(p.x + tileW / 2 - boardW / 2, p.y + tileW / 2 - boardH / 2) / tileW;
+  const steps =
+    kind === 'flip' ? (col + row) * 70 : kind === 'spin' ? (col + row) * 60 : kind === 'tumble' ? (boardH / tileW - 1 - row) * 120 + col * 35 : fromMiddle * 110;
+  return Math.round(steps);
+}
+
+/** How long the whole animation takes on this board, so the look timer can start after it. */
+export function enterWaveMs(def: LevelDef, kind: EnterKind) {
+  const w = 300;
+  const { tiles, tileW, boardH } = boardLayout(def, w);
+  return Math.max(...tiles.map((p) => enterDelay(kind, p, tileW, w, boardH))) + ENTER_MS[kind];
+}
+
 /** Lays tiles out row by row: a plain grid for squares, an offset honeycomb for hexagons. */
-export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked }: Props) {
+export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked, enter, revealCheck }: Props) {
   const { shape } = def;
   const hitLayer = useRef<ComponentRef<typeof View>>(null);
   const { tiles, tileW, boardH } = boardLayout(def, width);
+  // Check reveal order: the tiles in play, one after another; the whole wave stays near a second.
+  const checked = results ? tiles.map((_, i) => i).filter((i) => !active || active.includes(i)) : [];
+  const checkStep = Math.min(90, 1100 / Math.max(1, checked.length));
 
   return (
     <View style={{ width, height: boardH }}>
@@ -95,6 +123,9 @@ export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, o
             hidden={!inPlay || (litIndex !== undefined && litIndex !== null && litIndex !== i)}
             outline={outline}
             badge={badge}
+            enterKind={enter}
+            enterDelay={enter ? enterDelay(enter, pos, tileW, width, boardH) : undefined}
+            check={revealCheck && results && checked.includes(i) ? { ok: results[i], delay: 250 + Math.round(checked.indexOf(i) * checkStep) } : undefined}
           />
         );
       })}

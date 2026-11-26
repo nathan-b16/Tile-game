@@ -15,7 +15,8 @@ import {
 } from './leagueData';
 import { LEAGUE_RUNS_PER_DAY, Meta, Rank, RANKS } from './meta';
 import { Sheet } from './Sheet';
-import { INK, PAINT } from './theme';
+import { NameBanner } from './banners';
+import { INK, LOOK, PAINT } from './theme';
 import { Block, Carved, CrownIcon, LockIcon, StarIcon, TrophyIcon, type } from './ui';
 
 const RANK_COLORS: Record<Rank, { face: string; edge: string; ink: string }> = {
@@ -66,7 +67,7 @@ export function League({ meta, premium, runsLeft, onStartRun, onOpenPaywall, onO
   const standings = sampleDivision(
     week.id,
     rank,
-    playedThisWeek ? { name, title: meta.title, best: meta.league.best, trophies: meta.trophies.length, weeks: meta.history.length + 1 } : null,
+    playedThisWeek ? { name, title: meta.title, best: meta.league.best, trophies: meta.trophies.map((t) => ({ place: t.place, week: t.week })), weeks: meta.history.length + 1, banner: LOOK.banner } : null,
   );
   const yourPlace = standings.findIndex((s) => s.you) + 1;
   const podium = lastWeekPodium(week.number, rank);
@@ -217,24 +218,17 @@ export function League({ meta, premium, runsLeft, onStartRun, onOpenPaywall, onO
         {view === 'rules' && <Rules />}
       </ScrollView>
 
-      <Sheet visible={!!card} onClose={() => setCard(null)} title={card?.name ?? ''}>
+      <Sheet compact visible={!!card} onClose={() => setCard(null)} title="">
         {card && (
-          <View style={{ gap: 10, marginTop: 6 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <RankBadge rank={card.rank} size={30} />
-              <Text style={[type.bold, { fontSize: 17 }]}>{card.rank} League</Text>
-            </View>
-            {card.title && <Text style={[type.body, { fontSize: 15 }]}>{card.title}</Text>}
-            <Carved style={{ alignSelf: 'flex-start' }}>
-              <TrophyIcon size={18} color={INK.soft} />
-              <Text style={[type.bold, { fontSize: 15 }]}>{card.trophies} trophies</Text>
-            </Carved>
-            <Text style={[type.body, { fontSize: 15 }]}>
-              Best run this week: round {card.rounds} in {formatTime(card.ms)}
+          <View style={{ gap: 10, marginTop: 2 }}>
+            {/* Their banner, with their name, title and trophies on it */}
+            <NameBanner id={card.banner} name={card.name} title={card.title} trophies={card.trophies} />
+
+            <Text style={[type.body, { fontSize: 14 }]}>
+              Best this week: round {card.rounds} in {formatTime(card.ms)}. {card.weeks} {card.weeks === 1 ? 'week' : 'weeks'} played.
             </Text>
-            <Text style={[type.body, { fontSize: 15 }]}>Weeks played: {card.weeks}</Text>
             {!card.you && (
-              <Pressable onPress={() => setCard(null)} style={{ marginTop: 10 }}>
+              <Pressable onPress={() => setCard(null)} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
                 <Text style={[type.body, { fontSize: 13, textDecorationLine: 'underline' }]}>Report this name</Text>
               </Pressable>
             )}
@@ -307,6 +301,8 @@ export function Rules() {
 
 const styles = StyleSheet.create({
   body: { padding: 20, paddingBottom: 30 },
+  shelf: { flexDirection: 'row', gap: 8, padding: 8, borderRadius: 12, backgroundColor: 'rgba(122,75,34,0.12)' },
+  shelfTrophy: { alignItems: 'center', minWidth: 48 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { fontSize: 28, lineHeight: 34 },
   podium: { marginTop: 16, backgroundColor: 'rgba(122,75,34,0.10)', borderRadius: 14, padding: 12 },

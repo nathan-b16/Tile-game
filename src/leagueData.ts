@@ -1,6 +1,7 @@
 // League week timing and SAMPLE data. The sample players stand in for real divisions until the
 // backend exists (docs/league-system.md). Everything here is deterministic per week, so the board
 // doesn't reshuffle every time it opens.
+import { BANNER_SCENES } from './banners';
 import { formatTime, RunRecord } from './game';
 import { Rank, RANKS } from './meta';
 
@@ -36,10 +37,21 @@ export type Standing = {
   title: string | null;
   rounds: number;
   ms: number;
-  trophies: number;
+  /** Weekly trophies won, oldest first. */
+  trophies: ShelfTrophy[];
   weeks: number;
+  /** Their profile banner (BannerId), shown on their player card. */
+  banner: string;
   you?: boolean;
 };
+
+/** Sample players: about two in three show a banner, picked from their name. */
+function sampleBanner(name: string) {
+  const h = hash(name + 'banner');
+  return h % 3 === 0 ? 'none' : BANNER_SCENES[h % BANNER_SCENES.length].id;
+}
+
+export type ShelfTrophy = { place: 1 | 2 | 3; week: number };
 
 const FIRST = ['Oak', 'Maple', 'Pine', 'Cedar', 'Birch', 'Willow', 'Hazel', 'Elm', 'Ash', 'Alder', 'Rowan', 'Teak', 'Cherry', 'Walnut', 'Juniper', 'Aspen'];
 const SECOND = ['Fox', 'Twirl', 'Bee', 'Tile', 'Owl', 'Spin', 'Wren', 'Badger', 'Cub', 'Pip', 'Moss', 'Acorn', 'Finch', 'Otter', 'Knot', 'Sprout'];
@@ -71,7 +83,7 @@ export const byScore = (a: { rounds: number; ms: number }, b: { rounds: number; 
  * This week's division: 29 sample players + you (if you've played a run this week).
  * Sample scores grow a little as the week goes on, so the board feels alive.
  */
-export function sampleDivision(weekId: string, rank: Rank, you: { name: string; title: string | null; best: RunRecord; trophies: number; weeks: number } | null, now = Date.now()) {
+export function sampleDivision(weekId: string, rank: Rank, you: { name: string; title: string | null; best: RunRecord; trophies: ShelfTrophy[]; weeks: number; banner?: string } | null, now = Date.now()) {
   const r = rng(hash(weekId + rank));
   const { startsAt } = weekInfo(now);
   const progress = Math.min(1, Math.max(0.15, (now - startsAt) / (7 * DAY)));
@@ -84,18 +96,19 @@ export function sampleDivision(weekId: string, rank: Rank, you: { name: string; 
     used.add(name);
     const skill = r();
     const rounds = Math.max(1, Math.round((3 + level * 2 + skill * 9) * (0.55 + 0.45 * progress)));
-    players.push({
-      name,
-      rank,
-      title: r() > 0.85 ? `Week ${Math.max(1, Math.floor(r() * 40) + 1)} Champion` : null,
-      rounds,
-      ms: Math.round(rounds * (3200 + r() * 5200)),
-      trophies: Math.floor(r() * 6),
-      weeks: 1 + Math.floor(r() * 30),
-    });
+    const title = r() > 0.85 ? `Week ${Math.max(1, Math.floor(r() * 40) + 1)} Champion` : null;
+    const ms = Math.round(rounds * (3200 + r() * 5200));
+    const weeks = 1 + Math.floor(r() * 30);
+    // A few trophies from past weeks; fewer than the weeks played.
+    const count = Math.min(weeks - 1, Math.floor(r() * 6));
+    const trophies: ShelfTrophy[] = Array.from({ length: count }, (_, i) => ({
+      place: (1 + Math.floor(r() * 3)) as 1 | 2 | 3,
+      week: Math.max(1, Math.round(((i + 1) / (count + 1)) * weeks)),
+    }));
+    players.push({ name, rank, title, rounds, ms, trophies, weeks, banner: sampleBanner(name) });
   }
   if (you && you.best.rounds > 0) {
-    players.push({ name: you.name, rank, title: you.title, rounds: you.best.rounds, ms: you.best.ms, trophies: you.trophies, weeks: you.weeks, you: true });
+    players.push({ name: you.name, rank, title: you.title, rounds: you.best.rounds, ms: you.best.ms, trophies: you.trophies, weeks: you.weeks, banner: you.banner ?? 'none', you: true });
   }
   return players.sort(byScore);
 }

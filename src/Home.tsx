@@ -6,8 +6,8 @@ import { ENDLESS, EndlessMode, GROUPS, LEVELS, PALETTES, tierDef, Tier, TIERS } 
 import { useFit } from './layout';
 import { Sheet } from './Sheet';
 import type { Trophy } from './meta';
-import { INK, LOOK, PAINT } from './theme';
-import { Banner, Block, BoardGlyph, Carved, CrownIcon, Groove, HammerIcon, LockIcon, StarIcon, Stars, TrophyIcon, Tray, type } from './ui';
+import { INK, PAINT } from './theme';
+import { Block, BoardGlyph, Carved, CrownIcon, Groove, HammerIcon, LockIcon, StarIcon, Stars, TrophyIcon, Tray, type } from './ui';
 
 type Size = 3 | 4 | 5;
 
@@ -42,8 +42,7 @@ export function Home(p: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Sizes follow the screen: the hero tray uses the height left over (less room with a banner).
   const { w, h, compact } = useFit();
-  const hasBanner = LOOK.banner !== 'none';
-  const heroBoard = Math.round(Math.min(w * 0.5, h - 600 - (hasBanner ? 30 : 0), 240));
+  const heroBoard = Math.round(Math.min(w * 0.5, h - 600, 240));
   const showHero = heroBoard >= 90;
 
   // The hero is the biggest classic board you've opened.
@@ -82,11 +81,6 @@ export function Home(p: Props) {
         </View>
       </View>
 
-      {hasBanner && (
-        <View style={styles.banner}>
-          <Banner id={LOOK.banner} width={w - 40} />
-        </View>
-      )}
 
       {/* Trophy shelf: weekly league trophies go here. Empty until the first one is won. */}
       {p.trophies.length === 0 ? (
@@ -317,7 +311,6 @@ const styles = StyleSheet.create({
   shelfLock: { position: 'absolute', top: 44, left: 0, right: 0, alignItems: 'center' },
   shelfName: { fontSize: 18, marginTop: 10 },
   shelfLine: { fontSize: 13, marginTop: 1, lineHeight: 17 },
-  banner: { paddingHorizontal: 20, marginTop: -6, marginBottom: 12 },
   trophyShelf: {
     flexDirection: 'row',
     alignItems: 'center',

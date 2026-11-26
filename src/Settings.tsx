@@ -5,18 +5,31 @@ import { Sheet } from './Sheet';
 import { INK, PAINT } from './theme';
 import { BackIcon, Block, type } from './ui';
 
-type Toggle = { label: string; value: boolean; onChange: (v: boolean) => void; line?: string };
+/** Where each store's subscriptions are cancelled or changed. */
+const MANAGE: Record<string, string> = {
+  app_store: 'in the App Store (Settings → your name → Subscriptions)',
+  play_store: 'in Google Play (Payments & subscriptions)',
+  stripe: 'on the Twirly Tiles website (Account)',
+  test: 'here in Settings → Testing (test purchase)',
+};
+
+type Toggle ={ label: string; value: boolean; onChange: (v: boolean) => void; line?: string };
 
 type Props = {
   meta: Meta;
   premium: boolean;
+  /** "Premium Plus: renews on 3 January" etc. (null when there's no backend). */
+  plan: string | null;
+  /** Where an active Premium Plus is managed: app_store / play_store / stripe / test. */
+  plusStore: string | null;
+  email: string | null;
   onBack: () => void;
   onSettings: (s: Partial<Meta['settings']>) => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onDeleteAccount: () => void;
   onOpenPaywall: () => void;
-  onRestore: () => boolean;
+  onRestore: () => Promise<boolean>;
   onReplayTutorial: () => void;
   onShowRules: () => void;
   // testing (remove before release)
@@ -28,6 +41,8 @@ type Props = {
     onAddStars: () => void;
     onWeeklyResults: () => void;
     onResetAll: () => void;
+    /** Backend only: send a test store event (renewal, cancel, expiry, refund). */
+    onStoreEvent?: (product: 'premium_lifetime' | 'plus_monthly', type: string, refund?: boolean) => void;
   };
 };
 
@@ -51,7 +66,7 @@ export function Settings(p: Props) {
         <Group title="Account">
           {p.meta.profile.signedIn ? (
             <>
-              <Row label={`Signed in as ${p.meta.profile.name}`} />
+              <Row label={`Signed in as ${p.meta.profile.name}`} line={p.email ?? undefined} />
               <Row label="Sign out" onPress={p.onSignOut} line="Your progress stays in your account. This phone goes back to a guest." />
               <Row label="Delete account" danger onPress={() => setDeleting(true)} />
             </>
@@ -61,8 +76,12 @@ export function Settings(p: Props) {
         </Group>
 
         <Group title="Purchases">
-          {p.premium ? <Row label="Premium: active" /> : <Row label="Get Premium" onPress={p.onOpenPaywall} />}
-          <Row label="Restore purchases" onPress={() => setNote(p.onRestore() ? 'Premium restored.' : 'No purchases found for this store account.')} />
+          <Row
+            label={p.plan ?? (p.premium ? 'Premium: active' : 'Free')}
+            line={p.plusStore ? `Manage it ${MANAGE[p.plusStore] ?? 'where you bought it'}.` : undefined}
+          />
+          {!p.premium && <Row label="Get Premium" onPress={p.onOpenPaywall} />}
+          <Row label="Restore purchases" onPress={async () => setNote((await p.onRestore()) ? 'Premium restored.' : 'No purchases found for this account.')} />
           {note && <Text style={[type.body, styles.note]}>{note}</Text>}
         </Group>
 
@@ -110,6 +129,15 @@ export function Settings(p: Props) {
           <Row label="+50 crowns" onPress={p.testing.onAddCrowns} />
           <Row label="+100 stars" onPress={p.testing.onAddStars} />
           <Row label="End the League week now" onPress={p.testing.onWeeklyResults} line="Shows the weekly results ceremony with your current place." />
+          {p.testing.onStoreEvent && (
+            <>
+              <Row label="Plus: next month renews" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'RENEWAL')} line="Pays the monthly gift again." />
+              <Row label="Plus: cancel" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'CANCELLATION')} line="Stays on until the paid month ends." />
+              <Row label="Plus: month ends" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'EXPIRATION')} />
+              <Row label="Plus: payment fails" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'BILLING_ISSUE')} />
+              <Row label="Premium: refund" onPress={() => p.testing.onStoreEvent!('premium_lifetime', 'CANCELLATION', true)} />
+            </>
+          )}
           <Row label="Reset everything" danger onPress={p.testing.onResetAll} line="Wipes all progress on this phone, like a fresh install." />
         </Group>
       </ScrollView>
@@ -119,6 +147,11 @@ export function Settings(p: Props) {
           <Text style={[type.body, { fontSize: 15, lineHeight: 21 }]}>
             This deletes your name, League history, trophies, titles and saved progress from your account. Premium stays with your store account and can be restored.
           </Text>
+          {p.plusStore && (
+            <Text style={[type.bold, { fontSize: 15, lineHeight: 21, color: PAINT.red.face }]}>
+              {`You have Premium Plus. Deleting your account doesn't stop the subscription: cancel it ${MANAGE[p.plusStore] ?? 'where you bought it'} first.`}
+            </Text>
+          )}
           <Text style={[type.bold, { fontSize: 15 }]}>Type DELETE to confirm.</Text>
           <TextInput
             value={confirm}

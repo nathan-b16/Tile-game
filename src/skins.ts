@@ -1,13 +1,15 @@
 // Cosmetics sold in the Carpentry Workshop (and the earn-only ones), plus switching the
 // app's look when the player equips one. See docs/league-plan.md for prices and rules.
 import { INK, LOOK, PAINT, WOOD } from './theme';
+import type { EnterKind } from './Tile';
+import { BANNER_SCENES, type BannerScene } from './banners';
 
 type WoodColors = typeof WOOD;
 type InkColors = typeof INK;
 
 export type WoodId = 'birch' | 'cherry' | 'maple' | 'walnut' | 'ebony' | 'teal' | 'gold';
-export type FinishId = 'standard' | 'lacquer' | 'chalk' | 'pastel' | 'goldEdge';
-export type BannerId = 'none' | 'pinwheels' | 'stripes' | 'checker' | 'confetti';
+export type AnimationId = 'none' | EnterKind;
+export type BannerId = 'none' | BannerScene;
 
 const DARK_INK: InkColors = { main: '#3A2313', soft: '#76512F', faint: 'rgba(58, 35, 19, 0.45)' };
 const LIGHT_INK: InkColors = { main: '#F6E9D6', soft: '#D8C1A2', faint: 'rgba(246, 233, 214, 0.5)' };
@@ -81,22 +83,22 @@ export const WOODS: {
   },
 ];
 
-/** Tile finishes: a layer over every tile. Price in stars. */
-export const FINISHES: { id: FinishId; name: string; stars: number | null; line: string }[] = [
-  { id: 'standard', name: 'Painted', stars: null, line: 'The original painted blocks' },
-  { id: 'lacquer', name: 'Glossy lacquer', stars: 50, line: 'A shiny coat that catches the light' },
-  { id: 'chalk', name: 'Chalk paint', stars: 50, line: 'Soft and matte' },
-  { id: 'pastel', name: 'Pastel', stars: 50, line: 'Light, gentle colors' },
-  { id: 'goldEdge', name: 'Gold edge', stars: 50, line: 'A gold rim on every tile' },
+/** Tile animations: how the board moves when you go on to the next puzzle. Price in stars. */
+export const ANIMATIONS: { id: AnimationId; name: string; stars: number | null; earnOnly?: boolean; line: string }[] = [
+  { id: 'none', name: 'Plain', stars: null, line: 'The next board just appears' },
+  { id: 'flip', name: 'Flip over', stars: 50, line: 'Every tile flips like a card, in a wave' },
+  { id: 'spin', name: 'Spin out', stars: 50, line: 'Tiles spin in from nothing' },
+  { id: 'tumble', name: 'Tumble down', stars: 50, line: 'Tiles drop into the tray and bounce' },
+  { id: 'gold', name: 'Gold burst', stars: null, earnOnly: true, line: 'Tiles pop up in a gold sparkle. For League winners' },
 ];
 
-/** Banners: a strip behind the name on the home screen. Price in stars. */
-export const BANNERS: { id: BannerId; name: string; stars: number | null }[] = [
-  { id: 'none', name: 'Plain', stars: null },
-  { id: 'pinwheels', name: 'Pinwheels', stars: 100 },
-  { id: 'stripes', name: 'Toy stripes', stars: 100 },
-  { id: 'checker', name: 'Checkerboard', stars: 100 },
-  { id: 'confetti', name: 'Confetti', stars: 100 },
+/**
+ * Banners: an illustrated picture at the top of your profile, on Home, and on your League
+ * player card. Price in stars. Scenes are drawn in banners.tsx.
+ */
+export const BANNERS: { id: BannerId; name: string; stars: number | null; line: string }[] = [
+  { id: 'none', name: 'No banner', stars: null, line: '' },
+  ...BANNER_SCENES.map((b) => ({ id: b.id, name: b.name, line: b.line, stars: 100 })),
 ];
 
 /** Daily clue budget per tier, and free Endless runs per day (see docs/pricing-plan.md). */
@@ -106,11 +108,11 @@ export const FREE_ENDLESS_RUNS = 3;
 export const SHIELD_STARS = 10;
 export const MAX_SHIELDS = 2;
 
-export type Owned = { woods: WoodId[]; finishes: FinishId[]; banners: BannerId[] };
-export type Equipped = { wood: WoodId; finish: FinishId; banner: BannerId };
+export type Owned = { woods: WoodId[]; animations: AnimationId[]; banners: BannerId[] };
+export type Equipped = { wood: WoodId; animation: AnimationId; banner: BannerId };
 
-export const DEFAULT_OWNED: Owned = { woods: ['birch'], finishes: ['standard'], banners: ['none'] };
-export const DEFAULT_EQUIPPED: Equipped = { wood: 'birch', finish: 'standard', banner: 'none' };
+export const DEFAULT_OWNED: Owned = { woods: ['birch'], animations: ['none'], banners: ['none'] };
+export const DEFAULT_EQUIPPED: Equipped = { wood: 'birch', animation: 'none', banner: 'none' };
 
 /**
  * Switch the app's look. The theme objects are shared and every component reads them while
@@ -121,7 +123,6 @@ export function applySkin(e: Equipped) {
   Object.assign(WOOD, wood.wood);
   Object.assign(INK, wood.ink);
   PAINT.wood = { face: wood.wood.birchLight, side: wood.wood.birchEdge };
-  LOOK.finish = e.finish;
   LOOK.banner = e.banner;
   LOOK.pattern = wood.pattern ?? 'grain';
   LOOK.chip = wood.chip ?? LOOK.chip;

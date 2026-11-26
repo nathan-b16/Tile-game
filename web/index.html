@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Twirly Tiles</title>
+  <meta name="description" content="A wooden memory puzzle: look at the pattern, then twist the tiles to build it again." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/site.css" />
+  <style>
+    /* Same wood and paint as the app (src/theme.ts, src/skins.ts) */
+    :root {
+      --birch: #E6C089;
+      --birch-light: #F0D4A4;
+      --birch-edge: #C4924F;
+      --groove: #7A4B22;
+      --ink: #3A2313;
+      --ink-soft: #76512F;
+      --red: #E2402F;
+      --blue: #2361D3;
+      --yellow: #F7BD22;
+      --green: #3F9E46;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html, body { min-height: 100%; }
+    body {
+      font-family: 'Grandstander', system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--birch);
+      overflow-x: hidden;
+    }
+
+    /* Wood grain over the whole page */
+    .grain { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+    .grain path { fill: none; stroke: rgba(122, 75, 34, 0.10); stroke-width: 2.5; }
+
+    .hero {
+      position: relative;
+      z-index: 1;
+      min-height: calc(100vh - 80px);
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 16px 32px 48px;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      align-items: center;
+      gap: 40px;
+    }
+
+    /* ---- Phones ---- */
+    .stage { position: relative; height: min(640px, 82vh); min-height: 480px; }
+    .splash { position: absolute; border-radius: 50%; filter: blur(46px); opacity: 0.55; }
+    .splash.red { width: 46%; height: 40%; left: 16%; top: 6%; background: var(--red); }
+    .splash.green { width: 50%; height: 34%; left: 26%; bottom: 4%; background: var(--green); }
+    .splash.yellow { width: 30%; height: 30%; right: 4%; top: 30%; background: var(--yellow); opacity: 0.5; }
+    .splash.blue { width: 26%; height: 26%; left: 2%; top: 44%; background: var(--blue); opacity: 0.35; }
+
+    .phone {
+      position: absolute;
+      width: min(270px, 42%);
+      aspect-ratio: 9 / 18.6;
+      padding: 9px;
+      border-radius: 46px;
+      background: linear-gradient(145deg, #3b3532, #141110 60%, #2b2623);
+      box-shadow:
+        inset 0 0 0 2px rgba(255, 255, 255, 0.08),
+        0 2px 0 rgba(255, 255, 255, 0.1),
+        0 30px 60px -18px rgba(58, 35, 19, 0.55),
+        0 12px 24px -10px rgba(58, 35, 19, 0.4);
+    }
+    .phone .screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 38px;
+      overflow: hidden;
+      background: #2F2926;
+    }
+    .phone img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+    /* Dynamic island */
+    .phone .screen::after {
+      content: '';
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      width: 30%;
+      height: 22px;
+      transform: translateX(-50%);
+      border-radius: 12px;
+      background: #0d0b0a;
+    }
+    .phone.back { left: 8%; top: 4%; transform: rotate(-11deg); }
+    .phone.front { left: 42%; top: 12%; transform: rotate(7deg); z-index: 2; }
+    /* Status-bar strip above the screenshot so the island doesn't cover the app */
+    .phone .screen { padding-top: 40px; }
+    .phone.back .screen { background: #2C2724; }
+    .phone.front .screen { background: #EDCB95; }
+    .phone .screen .time {
+      position: absolute;
+      top: 13px;
+      left: 11%;
+      font: 600 13px system-ui, sans-serif;
+    }
+    .phone.back .time { color: #F2E9DF; }
+    .phone.front .time { color: var(--ink); }
+
+    /* ---- Text ---- */
+    .copy { max-width: 520px; }
+    .logo { width: 72px; height: 72px; border-radius: 16px; box-shadow: 0 6px 0 var(--birch-edge), 0 14px 24px -10px rgba(58, 35, 19, 0.5); }
+    h1 {
+      margin-top: 22px;
+      font-weight: 900;
+      font-size: clamp(56px, 7.4vw, 104px);
+      line-height: 0.95;
+      letter-spacing: -1px;
+      /* Carved into the wood: light edge below, shadow above */
+      text-shadow: 0 2px 0 rgba(255, 240, 210, 0.7), 0 -1px 0 rgba(58, 35, 19, 0.25);
+    }
+    /* One line, sized to fit the text column */
+    .copy h1 { font-size: clamp(42px, 5.6vw, 84px); white-space: nowrap; }
+    .lead {
+      margin-top: 20px;
+      font-weight: 500;
+      font-size: clamp(18px, 1.6vw, 21px);
+      line-height: 1.5;
+      color: var(--ink-soft);
+    }
+    .stores { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 32px; }
+    .store {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 190px;
+      padding: 10px 20px 10px 16px;
+      border-radius: 14px;
+      background: #111;
+      color: #fff;
+      text-decoration: none;
+      box-shadow: 0 5px 0 #000, 0 12px 20px -8px rgba(0, 0, 0, 0.5);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .store:hover { transform: translateY(-2px); box-shadow: 0 7px 0 #000, 0 16px 24px -8px rgba(0, 0, 0, 0.5); }
+    .store:active { transform: translateY(4px); box-shadow: 0 1px 0 #000, 0 6px 12px -6px rgba(0, 0, 0, 0.5); }
+    .store:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+    .store svg { width: 30px; height: 30px; flex: none; }
+    .store small { display: block; font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 0.3px; opacity: 0.85; }
+    .store strong { display: block; font-family: system-ui, sans-serif; font-size: 22px; font-weight: 600; line-height: 1.1; }
+
+    .web-premium { margin-top: 22px; font-weight: 600; color: var(--ink-soft); }
+    .web-premium a { font-weight: 800; color: var(--ink); }
+
+    /* ---- Narrow screens: text first, phones below ---- */
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding: 40px 16px 24px; gap: 16px; text-align: center; }
+      .copy { order: -1; margin: 0 auto; }
+      .logo { margin: 0 auto; }
+      .stores { justify-content: center; }
+      .stage { height: 520px; min-height: 0; max-width: 460px; width: 100%; margin: 0 auto; }
+      .phone { width: 46%; }
+      .phone.back { left: 4%; }
+      .phone.front { left: 48%; }
+    }
+    @media (max-width: 420px) {
+      .stage { height: 420px; }
+      .store { min-width: 0; flex: 1 1 150px; justify-content: center; gap: 8px; padding: 9px 10px; white-space: nowrap; }
+      .store svg { width: 24px; height: 24px; }
+      .store small { font-size: 10px; }
+      .store strong { font-size: 17px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <svg viewBox="0 0 72 72" aria-hidden="true"><polygon points="36,36 0,0 72,0" fill="#E2402F" /><polygon points="36,36 72,0 72,72" fill="#2361D3" /><polygon points="36,36 72,72 0,72" fill="#F7BD22" /><polygon points="36,36 0,72 0,0" fill="#3F9E46" /><circle cx="36" cy="36" r="7" fill="#fff" /></svg>
+        <span>Twirly Tiles</span>
+      </a>
+      <nav class="nav"><a href="premium.html">Premium</a><a href="account.html" data-account-link>Sign in</a></nav>
+    </div>
+  </header>
+
+  <main class="hero">
+    <div class="stage" aria-hidden="true">
+      <div class="splash red"></div>
+      <div class="splash green"></div>
+      <div class="splash yellow"></div>
+      <div class="splash blue"></div>
+      <!-- Screens come from tools/shoot.cjs (run it again after the app changes) -->
+      <div class="phone back"><div class="screen"><span class="time">9:41</span><img src="screens/game-ebony.png" alt="" /></div></div>
+      <div class="phone front"><div class="screen"><span class="time">9:41</span><img src="screens/home.png" alt="" /></div></div>
+    </div>
+
+    <div class="copy">
+      <!-- App icon: one painted tile -->
+      <svg class="logo" viewBox="0 0 72 72" role="img" aria-label="Twirly Tiles icon">
+        <polygon points="36,36 0,0 72,0" fill="#E2402F" />
+        <polygon points="36,36 72,0 72,72" fill="#2361D3" />
+        <polygon points="36,36 72,72 0,72" fill="#F7BD22" />
+        <polygon points="36,36 0,72 0,0" fill="#3F9E46" />
+        <circle cx="36" cy="36" r="7" fill="#fff" stroke="rgba(0,0,0,0.25)" stroke-width="1.5" />
+      </svg>
+      <h1>Twirly Tiles</h1>
+      <p class="lead">
+        A pattern shows for a few seconds. Then you twist the wooden tiles to build it again from memory.
+        Bigger boards, stranger shapes, and a weekly league to climb.
+      </p>
+      <div class="stores">
+        <a class="store" href="#" aria-label="Download on the App Store (coming soon)" onclick="event.preventDefault()">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#fff" d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+          </svg>
+          <span><small>Download on the</small><strong>App Store</strong></span>
+        </a>
+        <a class="store" href="#" aria-label="Get it on Google Play (coming soon)" onclick="event.preventDefault()">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#2196F3" d="M3.6 1.8 13.4 12 3.6 22.2c-.4-.2-.6-.6-.6-1.1V2.9c0-.5.2-.9.6-1.1z" />
+            <path fill="#4CAF50" d="M3.6 1.8 16.7 9.1 13.4 12z" />
+            <path fill="#F44336" d="M3.6 22.2 13.4 12l3.3 2.9z" />
+            <path fill="#FFC107" d="m16.7 9.1 3.9 2.1c.9.5.9 1.1 0 1.6l-3.9 2.1-3.3-2.9z" />
+          </svg>
+          <span><small>GET IT ON</small><strong>Google Play</strong></span>
+        </a>
+      </div>
+      <p class="web-premium">Already playing? <a href="premium.html">Get Premium on the web →</a></p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <nav><a href="premium.html">Premium</a><a href="account.html">Account</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="refunds.html">Refunds</a></nav>
+    <p>© 2026 Twirly Tiles</p>
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/site.js"></script>
+</body>
+</html>

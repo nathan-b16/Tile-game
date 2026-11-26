@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Twirly Tiles Account</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/site.css" />
+  <style>
+    main { padding-top: 10px; }
+    .stack { display: grid; gap: 18px; margin-top: 24px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .plan-line { font-size: 22px; font-weight: 900; margin-top: 6px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <svg viewBox="0 0 72 72" aria-hidden="true"><polygon points="36,36 0,0 72,0" fill="#E2402F" /><polygon points="36,36 72,0 72,72" fill="#2361D3" /><polygon points="36,36 72,72 0,72" fill="#F7BD22" /><polygon points="36,36 0,72 0,0" fill="#3F9E46" /><circle cx="36" cy="36" r="7" fill="#fff" /></svg>
+        <span>Twirly Tiles</span>
+      </a>
+      <nav class="nav"><a href="premium.html">Premium</a><a href="account.html" aria-current="page" data-account-link>Sign in</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Your account</h1>
+
+    <div class="stack" data-loading><div class="spinner" aria-label="Loading"></div></div>
+
+    <!-- Visitors -->
+    <div class="stack" data-signed-out hidden>
+      <section class="card">
+        <h2>Sign in</h2>
+        <p class="lead" style="margin-top:8px">Use the same email as in the app. Playing as a guest? Create your account in the app first (Me → Create account).</p>
+        <button class="btn form-row" type="button" data-signin>Sign in with email</button>
+      </section>
+    </div>
+
+    <!-- Signed in -->
+    <div class="stack" data-signed-in hidden>
+      <section class="card strong">
+        <div class="row">
+          <div>
+            <h2 data-name></h2>
+            <p class="muted" data-email></p>
+          </div>
+          <button class="btn wood" type="button" data-signout>Sign out</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="plan-title">
+        <h3 id="plan-title">Your plan</h3>
+        <p class="plan-line" data-plan></p>
+        <p class="muted" data-manage style="margin-top:6px"></p>
+        <div class="actions" data-plan-actions></div>
+        <p class="error" data-plan-error hidden></p>
+      </section>
+
+      <section class="card" aria-labelledby="hist-title">
+        <h3 id="hist-title">Purchases</h3>
+        <div class="table-scroll form-row">
+          <table>
+            <thead><tr><th>Date</th><th>What</th><th>Where</th><th>Amount</th></tr></thead>
+            <tbody data-history></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="gift-title">
+        <h3 id="gift-title">Monthly gifts</h3>
+        <div data-gifts class="form-row"></div>
+      </section>
+
+      <section class="card" aria-labelledby="del-title">
+        <h3 id="del-title">Delete account</h3>
+        <p class="muted" style="margin-top:6px">Deletes your name, League history, trophies, titles and saved progress, on the website and in the app. This can't be undone.</p>
+        <button class="link-btn danger form-row" type="button" data-delete>Delete my account…</button>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <nav><a href="premium.html">Premium</a><a href="account.html">Account</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="refunds.html">Refunds</a></nav>
+    <p>© 2026 Twirly Tiles</p>
+  </footer>
+
+  <dialog id="delete-dialog" aria-labelledby="dd-title">
+    <button class="link-btn dialog-close" type="button" data-close aria-label="Close">✕</button>
+    <h3 id="dd-title">Delete your account?</h3>
+    <p class="notice form-row" data-sub-warning hidden></p>
+    <label for="dd-confirm" class="form-row">Type DELETE to confirm</label>
+    <input id="dd-confirm" type="text" autocomplete="off" />
+    <button class="btn block form-row" type="button" data-confirm disabled>Delete my account</button>
+    <p class="error" data-error hidden></p>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/site.js"></script>
+  <script>
+    const { sb, cfg, esc, money, dateText, loadAccount, planText, signIn, testEvent, fillHeader, MANAGE } = window.Twirly;
+    const $ = (s) => document.querySelector(s);
+    const PRODUCT = { premium_lifetime: 'Premium', plus_monthly: 'Premium Plus' };
+    const TYPE = {
+      INITIAL_PURCHASE: 'bought', NON_RENEWING_PURCHASE: 'bought', RENEWAL: 'renewed', CANCELLATION: 'cancelled',
+      UNCANCELLATION: 'renewal turned back on', EXPIRATION: 'ended', BILLING_ISSUE: 'payment problem', PRODUCT_CHANGE: 'changed',
+    };
+    const STORE = { app_store: 'App Store', play_store: 'Google Play', stripe: 'Website', test: 'Test' };
+    let account = null;
+
+    async function render() {
+      account = await loadAccount();
+      $('[data-loading]').hidden = true;
+      $('[data-signed-out]').hidden = !!account;
+      $('[data-signed-in]').hidden = !account;
+      fillHeader();
+      if (!account) return;
+
+      $('[data-name]').textContent = account.name ?? 'Your account';
+      $('[data-email]').textContent = account.email;
+
+      // Plan
+      const ent = account.ent;
+      $('[data-plan]').textContent = planText(ent);
+      const store = ent.plus_active ? ent.plus_store : null;
+      const webManaged = store === 'stripe' || store === 'test';
+      $('[data-manage]').textContent = store && !webManaged ? `Bought on your phone: manage it ${MANAGE[store] ?? 'where you bought it'}.` : '';
+      const actions = $('[data-plan-actions]');
+      actions.innerHTML = '';
+      const add = (label, cls, fn) => {
+        const b = document.createElement('button');
+        b.className = `btn ${cls}`;
+        b.type = 'button';
+        b.textContent = label;
+        b.onclick = async () => {
+          b.disabled = true;
+          $('[data-plan-error]').hidden = true;
+          try {
+            await fn();
+            await render();
+          } catch (e) {
+            $('[data-plan-error]').textContent = e.message;
+            $('[data-plan-error]').hidden = false;
+            b.disabled = false;
+          }
+        };
+        actions.append(b);
+      };
+      if (!ent.premium) {
+        const a = document.createElement('a');
+        a.className = 'btn';
+        a.href = 'premium.html';
+        a.textContent = 'Get Premium';
+        actions.append(a);
+      }
+      if (webManaged && ent.plus_will_renew) add('Cancel Premium Plus', 'wood', () => testEvent('plus_monthly', 'CANCELLATION'));
+      if (webManaged && !ent.plus_will_renew) add('Keep Premium Plus', 'yellow', () => testEvent('plus_monthly', 'UNCANCELLATION'));
+      if (webManaged && !cfg.testPurchases) {
+        // Live: card changes and cancellation happen in RevenueCat's customer portal (link set up with Web Billing).
+        actions.innerHTML = '<p class="muted">Manage your subscription from the link in your receipt email.</p>';
+      }
+
+      // Purchase history
+      const { data: events } = await sb
+        .from('purchase_events')
+        .select('type,product_id,store,price,currency,happened_at')
+        .order('happened_at', { ascending: false })
+        .limit(50);
+      $('[data-history]').innerHTML =
+        (events ?? [])
+          .map(
+            (e) => `<tr><td>${esc(dateText(e.happened_at))}</td><td>${esc(PRODUCT[e.product_id] ?? e.product_id)} ${esc(TYPE[e.type] ?? e.type.toLowerCase())}</td><td>${esc(STORE[(e.store ?? '').toLowerCase()] ?? e.store ?? '')}</td><td>${['INITIAL_PURCHASE', 'NON_RENEWING_PURCHASE', 'RENEWAL'].includes(e.type) && e.price != null ? money(e.price) : ''}</td></tr>`,
+          )
+          .join('') || '<tr><td colspan="4" class="muted">No purchases yet.</td></tr>';
+
+      // Gifts
+      const { data: gifts } = await sb.from('grants').select('stars,crowns,created_at,claimed_at,revoked_at').order('created_at', { ascending: false }).limit(24);
+      $('[data-gifts]').innerHTML = gifts?.length
+        ? `<ul class="check-list">${gifts
+            .map((g) => `<li>${esc(dateText(g.created_at))}: ${g.stars} stars${g.crowns ? `, ${g.crowns} crowns` : ''} <span class="muted">(${g.revoked_at ? 'taken back after a refund' : g.claimed_at ? 'in your wallet' : 'waiting: open the app'})</span></li>`)
+            .join('')}</ul>`
+        : '<p class="muted">Premium Plus members get 150 stars every month.</p>';
+    }
+
+    $('[data-signin]').onclick = async () => {
+      if (await signIn()) render();
+    };
+    $('[data-signout]').onclick = async () => {
+      await sb.auth.signOut();
+      render();
+    };
+
+    // Delete account
+    const dd = document.getElementById('delete-dialog');
+    $('[data-delete]').onclick = () => {
+      const ent = account.ent;
+      const store = ent.plus_active && ent.plus_will_renew ? ent.plus_store : null;
+      const warn = dd.querySelector('[data-sub-warning]');
+      warn.hidden = !store;
+      if (store) {
+        warn.textContent =
+          store === 'stripe' || store === 'test'
+            ? 'Your Premium Plus subscription from this website will be cancelled too.'
+            : `You have Premium Plus from your phone. Deleting your account doesn't stop it: cancel it ${MANAGE[store] ?? 'where you bought it'} first.`;
+      }
+      dd.querySelector('#dd-confirm').value = '';
+      dd.querySelector('[data-confirm]').disabled = true;
+      dd.showModal();
+    };
+    dd.querySelector('[data-close]').onclick = () => dd.close();
+    dd.querySelector('#dd-confirm').oninput = (ev) => (dd.querySelector('[data-confirm]').disabled = ev.target.value !== 'DELETE');
+    dd.querySelector('[data-confirm]').onclick = async (ev) => {
+      ev.target.disabled = true;
+      try {
+        const ent = account.ent;
+        // Web subscriptions are ours to stop (test mode here; RevenueCat's API when live).
+        if (ent.plus_active && ent.plus_will_renew && (ent.plus_store === 'stripe' || ent.plus_store === 'test') && cfg.testPurchases) {
+          await testEvent('plus_monthly', 'CANCELLATION');
+        }
+        const { error } = await sb.rpc('delete_my_account');
+        if (error) throw error;
+        await sb.auth.signOut();
+        dd.close();
+        render();
+      } catch (e) {
+        const err = dd.querySelector('[data-error]');
+        err.textContent = e.message;
+        err.hidden = false;
+        ev.target.disabled = false;
+      }
+    };
+
+    render();
+  </script>
+</body>
+</html>

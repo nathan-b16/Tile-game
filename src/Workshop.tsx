@@ -1,10 +1,13 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { enterDelay } from './Board';
+import type { ColorName } from './game';
 import { useFit } from './layout';
-import { BANNERS, BannerId, Equipped, FINISHES, FinishId, MAX_SHIELDS, Owned, SHIELD_STARS, WOODS, WoodId } from './skins';
+import { ANIMATIONS, AnimationId, BANNERS, BannerId, Equipped, MAX_SHIELDS, Owned, SHIELD_STARS, WOODS, WoodId } from './skins';
 import { INK } from './theme';
 import { Tile } from './Tile';
-import { BackIcon, Banner, Block, Carved, CrownIcon, HammerIcon, LockIcon, ShieldIcon, StarIcon, type } from './ui';
+import { Banner } from './banners';
+import { BackIcon, Block, Carved, CrownIcon, HammerIcon, LockIcon, ShieldIcon, StarIcon, type } from './ui';
 
 type Props = {
   premium: boolean;
@@ -15,7 +18,7 @@ type Props = {
   equipped: Equipped;
   onBack: () => void;
   onBuyWood: (id: WoodId, price: number) => void;
-  onBuyFinish: (id: FinishId, price: number) => void;
+  onBuyAnimation: (id: AnimationId, price: number) => void;
   onBuyBanner: (id: BannerId, price: number) => void;
   onBuyShield: () => void;
   onEquip: (e: Partial<Equipped>) => void;
@@ -23,12 +26,14 @@ type Props = {
   onTogglePremium: () => void;
   onTestCrowns: () => void;
   onTestStars: () => void;
+  onTestGold: () => void;
 };
 
 /** Carpentry Workshop: Premium-only store. Direct purchases only, with earned stars or crowns. */
 export function Workshop(p: Props) {
   const { w } = useFit();
-  const cardW = Math.floor((w - 40 - 12) / 2);
+  // About two and a half cards show at once, so the cut-off card hints that the row scrolls sideways.
+  const cardW = Math.min(170, Math.floor((w - 40 - 24) / 2.4));
 
   return (
     <View style={{ flex: 1 }}>
@@ -59,14 +64,14 @@ export function Workshop(p: Props) {
             <LockIcon size={34} />
             <Text style={[type.display, styles.lockedTitle]}>The Workshop is for Premium players</Text>
             <Text style={[type.body, styles.lockedLine]}>
-              Premium opens Shapes, Twists and the Workshop, where you spend the stars and crowns you earn on new woods, finishes and banners.
+              Premium opens Shapes, Twists and the Workshop, where you spend the stars and crowns you earn on new woods, tile animations and banners.
             </Text>
             <Block paint="wood" label="Turn on Premium (testing)" onPress={p.onTogglePremium} style={{ marginTop: 18 }} />
           </View>
         ) : (
           <>
             <Section title="Wood backgrounds" line="Changes the screen, trays and drawer. Paid with crowns from the weekly league.">
-              <View style={styles.grid}>
+              <Row>
                 {WOODS.map((wd) => {
                   const own = p.owned.woods.includes(wd.id);
                   return (
@@ -102,52 +107,48 @@ export function Workshop(p: Props) {
                     </Card>
                   );
                 })}
-              </View>
+              </Row>
             </Section>
 
-            <Section title="Tile finishes" line="A new coat for every tile in every game.">
-              <View style={styles.grid}>
-                {FINISHES.map((f) => {
-                  const own = p.owned.finishes.includes(f.id);
-                  const tile = Math.min(64, cardW - 60);
+            <Section title="Tile animations" line="Plays when you go on to the next puzzle.">
+              <Row>
+                {ANIMATIONS.map((a) => {
+                  const own = p.owned.animations.includes(a.id);
+                  const size = Math.min(72, cardW - 50);
                   return (
-                    <Card key={f.id} width={cardW} name={f.name}>
-                      <View style={[styles.preview, { height: tile + 8 }]}>
-                        <View style={{ width: tile, height: tile }}>
-                          <Tile shape="square" colors={['red', 'blue', 'yellow', 'green']} turns={0} width={tile} x={0} y={0} disabled finish={f.id} />
-                        </View>
+                    <Card key={a.id} width={cardW} name={a.name}>
+                      <View style={[styles.preview, { height: size + 8, overflow: 'hidden' }]}>
+                        <AnimationPreview id={a.id} size={size} />
                       </View>
                       <Action
-                        equipped={p.equipped.finish === f.id}
+                        equipped={p.equipped.animation === a.id}
                         owned={own}
-                        price={f.stars}
+                        earnOnly={a.earnOnly}
+                        price={a.stars}
                         currency="stars"
-                        canAfford={f.stars !== null && p.starWallet >= f.stars}
-                        onBuy={() => f.stars !== null && p.onBuyFinish(f.id, f.stars)}
-                        onUse={() => p.onEquip({ finish: f.id })}
+                        canAfford={a.stars !== null && p.starWallet >= a.stars}
+                        onBuy={() => a.stars !== null && p.onBuyAnimation(a.id, a.stars)}
+                        onUse={() => p.onEquip({ animation: a.id })}
                       />
                     </Card>
                   );
                 })}
-              </View>
+              </Row>
             </Section>
 
-            <Section title="Banners" line="A painted strip under the name on your home screen.">
-              {BANNERS.map((b) => {
-                const own = p.owned.banners.includes(b.id);
-                return (
-                  <View key={b.id} style={styles.bannerRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[type.bold, styles.cardName]}>{b.name}</Text>
-                      {b.id === 'none' ? (
-                        <Text style={[type.body, { fontSize: 13 }]}>No banner</Text>
-                      ) : (
-                        <View style={{ marginTop: 6 }}>
-                          <Banner id={b.id} width={w - 40 - 24 - 130} height={20} />
-                        </View>
-                      )}
-                    </View>
-                    <View style={{ width: 120 }}>
+            <Section title="Banners" line="A picture at the top of your profile. Other players see it when they tap your name in the League.">
+              <Row>
+                {BANNERS.map((b) => {
+                  const own = p.owned.banners.includes(b.id);
+                  return (
+                    <Card key={b.id} width={cardW} name={b.name}>
+                      <View style={[styles.preview, { height: Math.round((cardW - 20) / 3) }]}>
+                        {b.id === 'none' ? (
+                          <Text style={[type.body, { fontSize: 13 }]}>Just your name</Text>
+                        ) : (
+                          <Banner id={b.id} radius={10} />
+                        )}
+                      </View>
                       <Action
                         equipped={p.equipped.banner === b.id}
                         owned={own}
@@ -157,10 +158,10 @@ export function Workshop(p: Props) {
                         onBuy={() => b.stars !== null && p.onBuyBanner(b.id, b.stars)}
                         onUse={() => p.onEquip({ banner: b.id })}
                       />
-                    </View>
-                  </View>
-                );
-              })}
+                    </Card>
+                  );
+                })}
+              </Row>
             </Section>
 
             <Section title="Streak shields" line={`Protects your streak once. You can hold up to ${MAX_SHIELDS}. Streaks start with the Daily puzzle.`}>
@@ -197,6 +198,7 @@ export function Workshop(p: Props) {
           <View style={styles.testRow}>
             <TestButton label="+50 crowns" onPress={p.onTestCrowns} />
             <TestButton label="+100 stars" onPress={p.onTestStars} />
+            <TestButton label="Give Gold burst" onPress={p.onTestGold} />
             <TestButton label={p.premium ? 'Premium off' : 'Premium on'} onPress={p.onTogglePremium} />
           </View>
         </View>
@@ -212,6 +214,57 @@ function Section({ title, line, children }: { title: string; line: string; child
       <Text style={[type.body, styles.sectionLine]}>{line}</Text>
       {children}
     </View>
+  );
+}
+
+const PREVIEW: ColorName[][] = [
+  ['red', 'blue', 'yellow', 'green'],
+  ['blue', 'yellow', 'green', 'red'],
+  ['green', 'red', 'blue', 'yellow'],
+  ['yellow', 'green', 'red', 'blue'],
+];
+
+/** A 2×2 board playing the animation on a loop, so players see it before buying. */
+function AnimationPreview({ id, size }: { id: AnimationId; size: number }) {
+  const [loop, setLoop] = useState(0);
+  useEffect(() => {
+    if (id === 'none') return;
+    const t = setInterval(() => setLoop((n) => n + 1), 2200);
+    return () => clearInterval(t);
+  }, [id]);
+  const gap = 3;
+  const tw = (size - gap) / 2;
+  const kind = id === 'none' ? undefined : id;
+  return (
+    <View style={{ width: size, height: size }}>
+      {PREVIEW.map((colors, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        return (
+          <Tile
+            key={`${loop}-${i}`}
+            shape="square"
+            colors={colors}
+            turns={0}
+            width={tw}
+            x={col * (tw + gap)}
+            y={row * (tw + gap)}
+            disabled
+            enterKind={kind}
+            enterDelay={kind ? 250 + 1.6 * enterDelay(kind, { x: col * tw, y: row * tw }, tw, 2 * tw, 2 * tw) : undefined}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/** One category's items in a row that scrolls sideways, running edge to edge of the screen. */
+function Row({ children }: { children: ReactNode }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.row} contentContainerStyle={styles.rowContent}>
+      {children}
+    </ScrollView>
   );
 }
 
@@ -278,7 +331,8 @@ const styles = StyleSheet.create({
   lockedLine: { fontSize: 15, lineHeight: 21, textAlign: 'center', marginTop: 6 },
   section: { marginTop: 22 },
   sectionLine: { fontSize: 13, marginTop: 2, marginBottom: 10 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  row: { marginHorizontal: -20 },
+  rowContent: { paddingHorizontal: 20, gap: 12 },
   card: {
     backgroundColor: 'rgba(255,240,210,0.38)',
     borderRadius: 14,

@@ -28,11 +28,10 @@ export const PAINT = {
 export type Paint = keyof typeof PAINT;
 
 /**
- * The equipped tile finish and home banner (see skins.ts). WOOD, INK, PAINT.wood and LOOK are
+ * The equipped home banner and background pattern (see skins.ts). WOOD, INK, PAINT.wood and LOOK are
  * switched in place by applySkin(), so always read them while drawing, never copy them at startup.
  */
-export const LOOK: { finish: string; banner: string; pattern: 'grain' | 'planks'; chip: string } = {
-  finish: 'standard',
+export const LOOK: { banner: string; pattern: 'grain' | 'planks'; chip: string } = {
   banner: 'none',
   /** Background drawing: plain wood grain, or weathered painted planks (paint = WOOD.birch). */
   pattern: 'grain',

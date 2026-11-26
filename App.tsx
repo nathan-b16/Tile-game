@@ -5,14 +5,18 @@ import {
   useFonts,
 } from '@expo-google-fonts/grandstander';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Board } from './src/Board';
+import { Board, enterWaveMs } from './src/Board';
+import type { EnterKind } from './src/Tile';
 import { betterRun, checkBoard, createRound, ECHO_MS, echoStars, spotStars, formatTime, LevelDef, norm, randInt, Round, RunRecord, scoreStars, sidesOf, tileCount } from './src/game';
 import { Home } from './src/Home';
-import { applySkin, BannerId, CLUES_PER_DAY, DEFAULT_EQUIPPED, DEFAULT_OWNED, Equipped, FinishId, FREE_ENDLESS_RUNS, MAX_SHIELDS, Owned, SHIELD_STARS, WoodId } from './src/skins';
-import { EMPTY_SAVE, localDay, loadSave, writeSave } from './src/storage';
+import { AnimationId, applySkin, BannerId, CLUES_PER_DAY, DEFAULT_EQUIPPED, DEFAULT_OWNED, Equipped, FREE_ENDLESS_RUNS, MAX_SHIELDS, Owned, SHIELD_STARS, WoodId } from './src/skins';
+import { EMPTY_SAVE, localDay, loadSave, Save, writeSave } from './src/storage';
+import { planText, Product, useAccount } from './src/account';
+import { mergeSaves } from './src/sync';
+import { Sheet } from './src/Sheet';
 import { FEEDBACK, resultFeedback, tapFeedback } from './src/feedback';
 import { League } from './src/League';
 import { sampleDivision, utcDay, weekInfo } from './src/leagueData';
@@ -57,6 +61,8 @@ function Game() {
   const [run, setRun] = useState<Run>({ kind: 'level', idx: 0 });
   const [round, setRound] = useState<Round | null>(null);
   const [gameId, setGameId] = useState(0);
+  /** Tile animation to play on this round's first board (only when going on from a result). */
+  const [enterAnim, setEnterAnim] = useState<EnterKind | undefined>(undefined);
   const [turns, setTurns] = useState<number[]>([]);
   const [locked, setLocked] = useState<number[]>([]);
   /** Clues used in the current game (for scoring: any clue rules out three stars). */
@@ -96,7 +102,8 @@ function Game() {
   const [shields, setShields] = useState(0);
   const [owned, setOwned] = useState<Owned>(DEFAULT_OWNED);
   const [equipped, setEquipped] = useState<Equipped>(DEFAULT_EQUIPPED);
-  const [premium, setPremium] = useState(false);
+  /** The testing switch for Premium (and simulated purchases when there's no backend). */
+  const [testPremium, setPremium] = useState(false);
   const [clueDay, setClueDay] = useState({ day: '', used: 0 });
   const [endlessDay, setEndlessDay] = useState({ day: '', runs: 0 });
   /** Profile, League standing, trophies, titles, history, settings (see src/meta.ts). */
@@ -107,30 +114,108 @@ function Game() {
   const [weekResult, setWeekResult] = useState<WeekResult | null>(null);
   /** True once the saved progress has been read (nothing is saved before that). */
   const [loaded, setLoaded] = useState(false);
+  /** A short message in a sheet (gifts, Premium unlocked elsewhere, account errors). */
+  const [notice, setNotice] = useState<{ title: string; line: string } | null>(null);
+
+  // ---- Account (backend): guest/real sign-in, Premium from any store or the web, gifts ----
+  const account = useAccount(
+    useCallback((giftStars: number, giftCrowns: number) => {
+      setStarWallet((w) => w + giftStars);
+      setCrowns((c) => c + giftCrowns);
+      setNotice({
+        title: 'Your monthly gift',
+        line: [giftStars && `+${giftStars} stars`, giftCrowns && `+${giftCrowns} crowns`].filter(Boolean).join(' and ') + '. Thanks for being Premium Plus!',
+      });
+    }, []),
+  );
+  const premium = testPremium || !!account.ent?.premium;
+
+  // Premium turned on from somewhere else (the website, another phone) while the app is open:
+  // only when the same account goes from a loaded "not Premium" to Premium (not on app start
+  // or when signing in to an account that already has it).
+  const entNow = account.ent ? { uid: account.userId, premium: account.ent.premium } : null;
+  const [entSeen, setEntSeen] = useState(entNow);
+  if (entNow && (entNow.uid !== entSeen?.uid || entNow.premium !== entSeen?.premium)) {
+    setEntSeen(entNow);
+    if (entSeen && entSeen.uid === entNow.uid && !entSeen.premium && entNow.premium && !paywallOpen) {
+      setNotice({ title: 'Premium is on', line: 'Your purchase reached this phone. Everything is open. Have fun!' });
+    }
+  }
+
+  function applySave(sv: Save) {
+    setBest(sv.best);
+    setTierStars(sv.tierStars);
+    setTierPalette(sv.tierPalette);
+    setSurvivalBest(sv.survivalBest);
+    setStarWallet(sv.starWallet);
+    setCrowns(sv.crowns);
+    setShields(sv.shields);
+    setOwned(sv.owned);
+    setEquipped(sv.equipped);
+    setPremium(sv.premium);
+    setClueDay(sv.clueDay);
+    setEndlessDay(sv.endlessDay);
+    setMeta(sv.meta);
+  }
 
   // ---- Saved progress: load once, then save whenever it changes ----
   useEffect(() => {
     loadSave().then((sv) => {
-      setBest(sv.best);
-      setTierStars(sv.tierStars);
-      setTierPalette(sv.tierPalette);
-      setSurvivalBest(sv.survivalBest);
-      setStarWallet(sv.starWallet);
-      setCrowns(sv.crowns);
-      setShields(sv.shields);
-      setOwned(sv.owned);
-      setEquipped(sv.equipped);
-      setPremium(sv.premium);
-      setClueDay(sv.clueDay);
-      setEndlessDay(sv.endlessDay);
-      setMeta(sv.meta);
+      applySave(sv);
       setLoaded(true);
     });
   }, []);
+  const save: Save = { best, tierStars, tierPalette, survivalBest, starWallet, crowns, shields, owned, equipped, premium: testPremium, clueDay, endlessDay, meta };
+  const saveText = JSON.stringify(save);
   useEffect(() => {
     if (!loaded) return;
-    writeSave({ best, tierStars, tierPalette, survivalBest, starWallet, crowns, shields, owned, equipped, premium, clueDay, endlessDay, meta });
-  }, [loaded, best, tierStars, tierPalette, survivalBest, starWallet, crowns, shields, owned, equipped, premium, clueDay, endlessDay, meta]);
+    writeSave(JSON.parse(saveText));
+  }, [loaded, saveText]);
+
+  // ---- Cloud save: merge with the account's save once per account, then upload changes ----
+  const [syncedFor, setSyncedFor] = useState<string | null>(null);
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  useEffect(() => {
+    if (!loaded || !account.userId || syncedFor === account.userId) return;
+    const uid = account.userId;
+    account.downloadSave().then((cloud) => {
+      const merged = cloud ? mergeSaves(saveRef.current, cloud) : saveRef.current;
+      if (cloud) applySave(merged);
+      account.uploadSave(merged);
+      setSyncedFor(uid);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per account
+  }, [loaded, account.userId, syncedFor]);
+  useEffect(() => {
+    if (!syncedFor || syncedFor !== account.userId) return;
+    const t = setTimeout(() => account.uploadSave(JSON.parse(saveText)), 2500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- upload when the save changes
+  }, [saveText, syncedFor, account.userId]);
+
+  // Your banner and title go to your public profile, for other players' League cards.
+  useEffect(() => {
+    if (!account.userId || account.isGuest) return;
+    account.setLook(meta.title, equipped.banner);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the look or account changes
+  }, [account.userId, account.isGuest, meta.title, equipped.banner]);
+
+  /** With the backend, the account decides who's signed in; offline, the local (simulated) profile does. */
+  const metaView: Meta = account.connected
+    ? {
+        ...meta,
+        profile: {
+          ...meta.profile,
+          signedIn: !account.isGuest && !!account.displayName,
+          provider: account.isGuest ? null : account.provider,
+          name: account.isGuest ? null : account.displayName,
+          renamedAt: account.nameChangedAt,
+        },
+      }
+    : meta;
 
   // ---- Daily allowances (reset at local midnight) ----
   const today = localDay();
@@ -141,11 +226,11 @@ function Game() {
   const week = weekInfo();
   const leagueRunsLeft = Math.max(0, LEAGUE_RUNS_PER_DAY - (meta.league.runsDay.day === utcDay() ? meta.league.runsDay.used : 0));
   const leagueBest = meta.league.weekId === week.id ? meta.league.best : { rounds: 0, ms: 0 };
-  const canPlayLeague = premium && meta.profile.signedIn;
+  const canPlayLeague = premium && metaView.profile.signedIn;
   const starsEarned = Object.values(tierStars).reduce((a, b) => a + b, 0) + Object.values(best).reduce((a, b) => a + b, 0);
   FEEDBACK.haptics = meta.settings.haptics;
 
-  // The equipped wood / finish / banner drive the shared theme; every component reads it while drawing.
+  // The equipped wood / banner drive the shared theme; every component reads it while drawing.
   applySkin(equipped);
 
   const def = round?.def;
@@ -179,7 +264,8 @@ function Game() {
 
   // Echo shows each tile of the current step for ECHO_MS; everything else uses the level's seconds.
   const totalMs = def?.kind === 'echo' ? echoStep * ECHO_MS : (def?.seconds ?? 0) * 1000;
-  const elapsed = now - memorizeStart;
+  // Before memorizeStart the Flip over animation is still playing; the look time hasn't started.
+  const elapsed = Math.max(0, now - memorizeStart);
   const secondsLeft = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
 
   useEffect(() => {
@@ -212,7 +298,11 @@ function Game() {
 
   function startRound(d: LevelDef, r: Run, prepared?: Round, startTurns?: number[]) {
     const rd = prepared ?? createRound(d);
-    const t = Date.now();
+    // Tile animation: plays only when going on from a result to the next puzzle, and the
+    // look time starts once the animation has finished.
+    const anim = phase === 'result' && equipped.animation !== 'none' ? equipped.animation : undefined;
+    const t = Date.now() + (anim ? enterWaveMs(d, anim) : 0);
+    setEnterAnim(anim);
     setRun(r);
     setRound(rd);
     // Spot the Change shows the pattern with some tiles turned; everything else starts scrambled.
@@ -280,7 +370,7 @@ function Game() {
 
   /** Your place in this week's (sample) division, given a score. */
   function placeWith(score: RunRecord) {
-    const div = sampleDivision(week.id, meta.league.rank, { name: meta.profile.name ?? 'You', title: meta.title, best: score, trophies: 0, weeks: 0 });
+    const div = sampleDivision(week.id, meta.league.rank, { name: metaView.profile.name ?? 'You', title: meta.title, best: score, trophies: [], weeks: 0 });
     return { place: div.findIndex((d) => d.you) + 1, size: div.length, div };
   }
 
@@ -297,6 +387,7 @@ function Game() {
     const trophy = place <= 3 ? { id: `w${week.number}-${Date.now()}`, week: week.number, place: place as 1 | 2 | 3, rank, kind: 'weekly' as const } : null;
     const title = place === 1 ? `Week ${week.number} Champion` : null;
     setCrowns((c) => c + crownsWon);
+    if (place === 1) giveGoldBurst();
     setMeta((m) => ({
       ...m,
       league: { ...m.league, rank: newRank, weekId: '', best: { rounds: 0, ms: 0 } },
@@ -307,8 +398,28 @@ function Game() {
     setWeekResult({ entry, newRank, trophy, title, top3: div.slice(0, 3).map((d) => ({ name: d.name, you: d.you })) });
   }
 
-  /** Testing: wipe everything on this phone, like a fresh install. */
-  function resetAll() {
+  /** Restore purchases: ask the server again (RevenueCat will also re-check the store later). */
+  async function restorePurchases() {
+    if (account.connected) {
+      await account.refresh();
+      return !!account.ent?.premium || testPremium;
+    }
+    if (meta.purchasedPremium) setPremium(true);
+    return meta.purchasedPremium;
+  }
+
+  /** Buy (test) a product. With the backend it goes through the server like a real store purchase. */
+  async function buy(product: Product) {
+    if (account.connected) {
+      await account.testPurchase(product);
+      return;
+    }
+    setPremium(true);
+    setMeta((m) => ({ ...m, purchasedPremium: true }));
+  }
+
+  /** Wipe everything on this phone, like a fresh install (testing, sign-out, account deletion). */
+  function resetAll(keepTutorial = false) {
     const e = EMPTY_SAVE;
     setBest(e.best);
     setTierStars(e.tierStars);
@@ -322,7 +433,7 @@ function Game() {
     setPremium(e.premium);
     setClueDay(e.clueDay);
     setEndlessDay(e.endlessDay);
-    setMeta(e.meta);
+    setMeta((m) => (keepTutorial ? { ...e.meta, settings: m.settings, tutorialDone: true } : e.meta));
     setUnlockAll(false);
     setTab('play');
     setPhase('home');
@@ -440,11 +551,15 @@ function Game() {
     setOwned((o) => ({ ...o, woods: [...o.woods, id] }));
     setEquipped((e) => ({ ...e, wood: id }));
   }
-  function buyFinish(id: FinishId, price: number) {
-    if (starWallet < price || owned.finishes.includes(id)) return;
+  /** Gold burst is never sold: winning a League week (1st place) gives it. */
+  function giveGoldBurst() {
+    setOwned((o) => (o.animations.includes('gold') ? o : { ...o, animations: [...o.animations, 'gold'] }));
+  }
+  function buyAnimation(id: AnimationId, price: number) {
+    if (starWallet < price || owned.animations.includes(id)) return;
     setStarWallet((w) => w - price);
-    setOwned((o) => ({ ...o, finishes: [...o.finishes, id] }));
-    setEquipped((e) => ({ ...e, finish: id }));
+    setOwned((o) => ({ ...o, animations: [...o.animations, id] }));
+    setEquipped((e) => ({ ...e, animation: id }));
   }
   function buyBanner(id: BannerId, price: number) {
     if (starWallet < price || owned.banners.includes(id)) return;
@@ -515,7 +630,7 @@ function Game() {
 
         {phase === 'home' && tab === 'league' && (
           <League
-            meta={meta}
+            meta={metaView}
             premium={premium}
             runsLeft={leagueRunsLeft}
             onStartRun={startLeagueRun}
@@ -527,7 +642,7 @@ function Game() {
 
         {phase === 'home' && tab === 'me' && (
           <Profile
-            meta={meta}
+            meta={metaView}
             premium={premium}
             starsEarned={starsEarned}
             starWallet={starWallet}
@@ -535,7 +650,11 @@ function Game() {
             survivalBest={survivalBest.grow}
             onOpenSettings={() => setPhase('settings')}
             onSignIn={() => setSignInOpen(true)}
-            onRename={(name) => setMeta((m) => ({ ...m, profile: { ...m.profile, name, renamedAt: Date.now() } }))}
+            onRename={(name) =>
+              account.connected
+                ? account.rename(name).catch((e) => setNotice({ title: "Name not changed", line: String(e.message ?? e) }))
+                : setMeta((m) => ({ ...m, profile: { ...m.profile, name, renamedAt: Date.now() } }))
+            }
             onWearTitle={(t) => setMeta((m) => ({ ...m, title: t }))}
             onOpenPaywall={() => setPaywallOpen(true)}
           />
@@ -543,20 +662,33 @@ function Game() {
 
         {phase === 'settings' && (
           <Settings
-            meta={meta}
+            meta={metaView}
             premium={premium}
+            plan={account.connected ? planText(account.ent, testPremium) : null}
+            plusStore={account.ent?.plus_active ? account.ent.plus_store : null}
+            email={account.isGuest ? null : account.email}
             onBack={() => setPhase('home')}
             onSettings={(st) => setMeta((m) => ({ ...m, settings: { ...m.settings, ...st } }))}
             onSignIn={() => setSignInOpen(true)}
-            onSignOut={() => setMeta((m) => ({ ...m, profile: { ...m.profile, signedIn: false } }))}
-            onDeleteAccount={() =>
-              setMeta((m) => ({ ...DEFAULT_META, settings: m.settings, tutorialDone: true, purchasedPremium: m.purchasedPremium }))
-            }
-            onOpenPaywall={() => setPaywallOpen(true)}
-            onRestore={() => {
-              if (meta.purchasedPremium) setPremium(true);
-              return meta.purchasedPremium;
+            onSignOut={async () => {
+              if (account.connected) {
+                // This phone goes back to a fresh guest; the progress stays in the account.
+                await account.signOut();
+                resetAll(true);
+              } else setMeta((m) => ({ ...m, profile: { ...m.profile, signedIn: false } }));
             }}
+            onDeleteAccount={async () => {
+              if (account.connected) {
+                try {
+                  await account.deleteAccount();
+                  resetAll(true);
+                } catch (e) {
+                  setNotice({ title: 'Account not deleted', line: String((e as Error).message ?? e) });
+                }
+              } else setMeta((m) => ({ ...DEFAULT_META, settings: m.settings, tutorialDone: true, purchasedPremium: m.purchasedPremium }));
+            }}
+            onOpenPaywall={() => setPaywallOpen(true)}
+            onRestore={restorePurchases}
             onReplayTutorial={() => setMeta((m) => ({ ...m, tutorialDone: false }))}
             onShowRules={() => {
               setTab('league');
@@ -569,7 +701,11 @@ function Game() {
               onAddCrowns: () => setCrowns((c) => c + 50),
               onAddStars: () => setStarWallet((w) => w + 100),
               onWeeklyResults: endWeekNow,
-              onResetAll: resetAll,
+              onResetAll: () => resetAll(),
+              onStoreEvent: account.connected
+                ? (product, type, refund) =>
+                    account.testPurchase(product, type, refund).catch((e) => setNotice({ title: 'Test event failed', line: String(e.message ?? e) }))
+                : undefined,
             }}
           />
         )}
@@ -584,13 +720,14 @@ function Game() {
             equipped={equipped}
             onBack={() => setTab('play')}
             onBuyWood={buyWood}
-            onBuyFinish={buyFinish}
+            onBuyAnimation={buyAnimation}
             onBuyBanner={buyBanner}
             onBuyShield={buyShield}
             onEquip={(e) => setEquipped((cur) => ({ ...cur, ...e }))}
             onTogglePremium={() => setPremium((v) => !v)}
             onTestCrowns={() => setCrowns((c) => c + 50)}
             onTestStars={() => setStarWallet((w) => w + 100)}
+            onTestGold={giveGoldBurst}
           />
         )}
 
@@ -646,6 +783,7 @@ function Game() {
                     keyPrefix={`${gameId}-p`}
                     disabled
                     litIndex={litIndex}
+                    enter={enterAnim}
                   />
                 </Tray>
                 <View style={[styles.timeGroove, { width: boardSize + 30 }]}>
@@ -799,6 +937,7 @@ function Game() {
                     locked={locked}
                     active={echoActive}
                     marked={def.kind === 'spot' ? marked : undefined}
+                    revealCheck={run.kind !== 'survival'}
                   />
                 </Tray>
                 )}
@@ -871,7 +1010,7 @@ function Game() {
           <TabBar
             tab={tab}
             onTab={setTab}
-            dots={{ league: canPlayLeague && leagueRunsLeft === LEAGUE_RUNS_PER_DAY, me: !meta.profile.signedIn }}
+            dots={{ league: canPlayLeague && leagueRunsLeft === LEAGUE_RUNS_PER_DAY, me: !metaView.profile.signedIn }}
           />
         )}
         </View>
@@ -880,20 +1019,24 @@ function Game() {
       <Paywall
         visible={paywallOpen}
         onClose={() => setPaywallOpen(false)}
-        onBuy={() => {
-          setPremium(true);
-          setMeta((m) => ({ ...m, purchasedPremium: true }));
-        }}
-        onRestore={() => {
-          if (meta.purchasedPremium) setPremium(true);
-          return meta.purchasedPremium;
-        }}
+        premium={premium}
+        plusActive={!!account.ent?.plus_active}
+        connected={account.connected}
+        onBuy={buy}
+        onRestore={restorePurchases}
       />
       <SignIn
         visible={signInOpen}
         onClose={() => setSignInOpen(false)}
-        onComplete={(r) => setMeta((m) => ({ ...m, profile: { ...m.profile, signedIn: true, provider: r.provider, name: r.name, birthYear: r.birthYear } }))}
+        backend={account.connected ? account : undefined}
+        onComplete={(r) => {
+          if (!account.connected) setMeta((m) => ({ ...m, profile: { ...m.profile, signedIn: true, provider: r.provider, name: r.name, birthYear: r.birthYear } }));
+        }}
       />
+      <Sheet visible={!!notice} onClose={() => setNotice(null)} title={notice?.title ?? ''}>
+        <Text style={[type.body, { fontSize: 16, lineHeight: 22, marginTop: 4 }]}>{notice?.line}</Text>
+        <Block paint="red" label="OK" onPress={() => setNotice(null)} style={{ marginTop: 14 }} />
+      </Sheet>
       <WeeklyResults
         result={weekResult}
         onWearTitle={(t) => setMeta((m) => ({ ...m, title: t }))}
