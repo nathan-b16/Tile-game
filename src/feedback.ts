@@ -1,18 +1,25 @@
-// Haptic feedback (vibration). Sounds come later. Respects the Settings switch via FEEDBACK.haptics,
-// which App keeps in sync with the saved settings. Does nothing on web.
+// Feedback for taps and results: a light vibration (phones only) and a sound. Both follow their own
+// Settings switch: FEEDBACK.haptics here, SOUND.enabled in sound.ts. App keeps them in sync.
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
+import { playSound } from './sound';
+import type { SoundName } from './soundNames';
 
 export const FEEDBACK = { haptics: true };
 
 const on = () => FEEDBACK.haptics && Platform.OS !== 'web';
 
-/** A tile turned. */
+let lastTurn = 0;
+
+/** A tile turned: a click (one of three, never the same twice in a row) and a light tap. */
 export function tapFeedback() {
   if (on()) Haptics.selectionAsync().catch(() => {});
+  lastTurn = ((lastTurn + 1 + Math.floor(Math.random() * 2)) % 3) as number; // one of the other two
+  playSound(`turn${lastTurn + 1}` as SoundName);
 }
 
-/** Check result: all right, or something wrong. */
+/** You tapped Check: a "tok", and a buzz that says all right or something wrong. */
 export function resultFeedback(ok: boolean) {
   if (on()) Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
+  playSound('check');
 }

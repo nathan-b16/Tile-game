@@ -60,11 +60,11 @@
   <script>
     // Wait for the purchase webhook to update the account (usually a few seconds), then celebrate.
     const product = new URLSearchParams(location.search).get('product');
-    const plus = product === 'plus_monthly';
+    const plus = product === 'plus_monthly' || product === 'plus_yearly';
     const $ = (s) => document.querySelector(s);
     if (plus) {
       $('[data-title]').textContent = "You're Premium Plus!";
-      $('[data-line]').textContent = "It's already unlocked in the app, and your first 150 stars are waiting there.";
+      $('[data-line]').textContent = "It's already unlocked in the app, and your first 150 stars and 5 crowns are waiting there.";
     }
     const started = Date.now();
     (async function poll() {

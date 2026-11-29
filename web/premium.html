@@ -19,12 +19,27 @@
     .plan.plus { background: var(--card-strong); outline: 3px solid var(--yellow); }
     .plan-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
     .status { min-height: 22px; font-weight: 700; }
-    .compare { margin-top: 46px; }
-    .compare td:not(:first-child), .compare th:not(:first-child) { text-align: center; }
+    .compare { margin-top: 28px; }
+    .compare td:not(:first-child), .compare th:not(:first-child) { text-align: center; width: 22%; }
+    .compare th { vertical-align: bottom; font-size: 16px; }
+    .compare th small { display: block; font-size: 12px; font-weight: 600; color: var(--ink-soft); line-height: 1.3; }
+    .compare .plus { background: rgba(247, 189, 34, 0.22); font-weight: 800; }
+    .compare tbody tr:nth-child(odd) td:not(.plus) { background: rgba(122, 75, 34, 0.05); }
+    @media (max-width: 520px) { .compare td, .compare th { font-size: 13px; padding: 8px 4px; } .compare th small { font-size: 10px; } }
     .faq { margin-top: 46px; display: grid; gap: 12px; }
     details { background: var(--card); border-radius: 14px; padding: 14px 18px; }
     summary { font-weight: 800; font-size: 17px; cursor: pointer; }
     details p { margin-top: 8px; font-weight: 500; line-height: 1.55; }
+    .periods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .period {
+      display: grid; gap: 2px; justify-items: center; padding: 10px 6px; border-radius: 14px; cursor: pointer;
+      border: 2px solid rgba(122, 75, 34, 0.25); background: transparent; color: var(--ink);
+      font: 700 15px 'Grandstander', system-ui, sans-serif;
+    }
+    .period strong { font-size: 24px; font-weight: 900; }
+    .period[aria-checked='true'] { border-color: var(--ink); background: rgba(255, 240, 210, 0.85); }
+    .period:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+    .launch { color: var(--red); font-weight: 800; min-height: 1.2em; }
   </style>
 </head>
 <body>
@@ -48,6 +63,35 @@
     <p class="notice" data-test-note hidden style="margin-top:20px">Test checkout: purchases go through the test server. No card is charged.</p>
     <p class="notice" data-kid-note hidden style="margin-top:20px">Purchases on the website are for players 13 and older. Ask a parent to buy Premium in the app instead.</p>
 
+    <!-- All plans side by side (same rows as the app's paywall, src/Paywall.tsx) -->
+    <section class="compare card" aria-labelledby="compare-title">
+      <h2 id="compare-title">Compare the plans</h2>
+      <div class="table-scroll" style="margin-top:12px">
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Free<small>$0</small></th>
+              <th>Premium<small>$4.99 once</small></th>
+              <th class="plus">Premium Plus<small>$7.99 a month<br />or $59.99 a year</small></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Classic boards and the Daily puzzle</td><td>✓</td><td>✓</td><td class="plus">✓</td></tr>
+            <tr><td>Shapes and Twists</td><td>—</td><td>✓</td><td class="plus">✓</td></tr>
+            <tr><td>Endless runs</td><td>3 a day</td><td>No limit</td><td class="plus">No limit</td></tr>
+            <tr><td>Weekly League</td><td>Watch</td><td>Play</td><td class="plus">Play</td></tr>
+            <tr><td>Carpentry Workshop</td><td>—</td><td>✓</td><td class="plus">✓</td></tr>
+            <tr><td>Clues a day</td><td>1</td><td>5</td><td class="plus">8</td></tr>
+            <tr><td>Stars every month</td><td>—</td><td>—</td><td class="plus">150</td></tr>
+            <tr><td>Crowns every month</td><td>—</td><td>—</td><td class="plus">5</td></tr>
+            <tr><td>Midnight Velvet wood</td><td>—</td><td>—</td><td class="plus">✓</td></tr>
+            <tr><td>Ads</td><td>None</td><td>None</td><td class="plus">None</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <div class="grid-2 plans">
       <article class="card plan" aria-labelledby="p1">
         <div class="plan-head">
@@ -69,37 +113,27 @@
       <article class="card plan plus" aria-labelledby="p2">
         <div class="plan-head">
           <h2 id="p2">Premium Plus</h2>
-          <span class="price" data-price="plus_monthly"></span>
         </div>
-        <p class="muted">Everything in Premium, every month a gift. Cancel any time.</p>
+        <div class="periods" role="radiogroup" aria-label="Billing period">
+          <button type="button" class="period" role="radio" data-period="plus_monthly">
+            <span class="small">Monthly</span><strong data-price="plus_monthly"></strong><span class="small">a month</span>
+          </button>
+          <button type="button" class="period" role="radio" data-period="plus_yearly">
+            <span class="small">Yearly</span><strong data-price="plus_yearly"></strong><span class="small" data-save></span>
+          </button>
+        </div>
+        <p class="launch" data-launch></p>
         <ul class="check-list">
           <li>Everything in Premium</li>
-          <li>150 stars every month for the Workshop</li>
-          <li>Members-only extras as they arrive</li>
+          <li>150 stars and 5 crowns every month for the Workshop</li>
+          <li>8 clues a day</li>
+          <li>Members-only Midnight Velvet wood</li>
         </ul>
-        <p class="status" data-status="plus_monthly"></p>
-        <button class="btn yellow block" type="button" data-buy="plus_monthly">Get Premium Plus</button>
+        <p class="status" data-status="plus"></p>
+        <button class="btn yellow block" type="button" data-buy="plus">Get Premium Plus</button>
       </article>
     </div>
 
-    <section class="compare card">
-      <h2>What you get</h2>
-      <div class="table-scroll" style="margin-top:12px">
-        <table>
-          <thead><tr><th></th><th>Free</th><th>Premium</th><th>Premium Plus</th></tr></thead>
-          <tbody>
-            <tr><td>Classic boards and the Daily puzzle</td><td>✓</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Shapes and Twists</td><td>—</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Endless runs</td><td>3 a day</td><td>Unlimited</td><td>Unlimited</td></tr>
-            <tr><td>Weekly League</td><td>Watch only</td><td>✓ Play</td><td>✓ Play</td></tr>
-            <tr><td>Carpentry Workshop</td><td>—</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Clues a day</td><td>1</td><td>5</td><td>5</td></tr>
-            <tr><td>Monthly stars</td><td>—</td><td>—</td><td>150</td></tr>
-            <tr><td>Ads</td><td>None</td><td>None</td><td>None</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
 
     <section class="faq" aria-label="Questions">
       <h2>Questions</h2>
@@ -130,43 +164,58 @@
   <script src="assets/site.js"></script>
   <script>
     const { cfg, money, loadAccount, purchase, signIn, esc } = window.Twirly;
-    const NAMES = { premium_lifetime: 'Premium', plus_monthly: 'Premium Plus' };
+    const NAMES = { premium_lifetime: 'Premium', plus_monthly: 'Premium Plus (monthly)', plus_yearly: 'Premium Plus (yearly)' };
     let account = null;
+    let period = 'plus_yearly';
 
     // Prices
     const p1 = cfg.prices.premium_lifetime;
     document.querySelector('[data-price=premium_lifetime]').innerHTML = (p1.was ? `<s>${money(p1.was)}</s>` : '') + money(p1.now);
     document.querySelector('[data-price-note=premium_lifetime]').textContent = `One-time purchase, yours forever.${p1.note ? ' ' + p1.note + '.' : ''}`;
-    const p2 = cfg.prices.plus_monthly;
-    document.querySelector('[data-price=plus_monthly]').innerHTML = `${money(p2.now)}<small>/${p2.per}</small>`;
+    const pm = cfg.prices.plus_monthly;
+    const py = cfg.prices.plus_yearly;
+    document.querySelector('[data-price=plus_monthly]').textContent = money(pm.now);
+    document.querySelector('[data-price=plus_yearly]').textContent = money(py.now);
+    document.querySelector('[data-save]').textContent = `a year · save ${py.save}%`;
     document.querySelector('[data-test-note]').hidden = !cfg.testPurchases;
+
+    // Monthly / yearly switch
+    document.querySelectorAll('[data-period]').forEach((b) =>
+      b.addEventListener('click', () => {
+        period = b.dataset.period;
+        render();
+      }),
+    );
 
     function render() {
       const ent = account?.ent;
       const kid = !!account?.under13;
       document.querySelector('[data-kid-note]').hidden = !kid;
-      const states = {
-        premium_lifetime: ent?.premium_lifetime ? 'You own Premium.' : ent?.plus_active ? 'Included in your Premium Plus.' : '',
-        plus_monthly: ent?.plus_active ? 'You have Premium Plus.' : ent?.premium_lifetime ? 'You own Premium. Plus adds the monthly gift.' : '',
-      };
-      for (const product of Object.keys(NAMES)) {
-        document.querySelector(`[data-status=${product}]`).textContent = states[product];
-        const btn = document.querySelector(`[data-buy=${product}]`);
-        const owned = product === 'premium_lifetime' ? ent?.premium_lifetime : ent?.plus_active;
-        btn.disabled = !!owned || kid;
-        btn.textContent = owned ? 'Already yours' : `Get ${NAMES[product]}`;
-      }
+      document.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.period === period)));
+      document.querySelector('[data-launch]').textContent =
+        period === 'plus_monthly' && pm.first ? `Launch week: first month ${money(pm.first)}, then ${money(pm.now)} a month` : '';
+
+      document.querySelector('[data-status=premium_lifetime]').textContent = ent?.premium_lifetime ? 'You own Premium.' : ent?.plus_active ? 'Included in your Premium Plus.' : '';
+      document.querySelector('[data-status=plus]').textContent = ent?.plus_active ? 'You have Premium Plus.' : ent?.premium_lifetime ? 'You own Premium. Plus adds the monthly gift.' : '';
+
+      const b1 = document.querySelector('[data-buy=premium_lifetime]');
+      b1.disabled = !!ent?.premium_lifetime || kid;
+      b1.textContent = ent?.premium_lifetime ? 'Already yours' : 'Get Premium';
+      const b2 = document.querySelector('[data-buy=plus]');
+      b2.disabled = !!ent?.plus_active || kid;
+      b2.textContent = ent?.plus_active ? 'Already yours' : `Get Premium Plus ${period === 'plus_yearly' ? 'yearly' : 'monthly'}`;
     }
 
     // Checkout dialog
     const dlg = document.getElementById('checkout');
     function openCheckout(product) {
       const price = cfg.prices[product];
+      const today = price.first ?? price.now; // launch week: first month cheaper
       dlg.querySelector('[data-summary]').innerHTML = `
-        <p><strong>${NAMES[product]}</strong>, ${money(price.now)}${price.per ? ' a ' + price.per : ' once'}</p>
+        <p><strong>${NAMES[product]}</strong>, ${price.first ? `${money(price.first)} for the first month, then ${money(price.now)} a month` : `${money(price.now)}${price.per ? ' a ' + price.per : ' once'}`}</p>
         <p class="muted" style="margin-top:6px">For ${esc(account.name ?? 'your account')} (${esc(account.email)})</p>
-        ${product === 'plus_monthly' ? '<p class="muted small" style="margin-top:6px">Renews every month until you cancel. Cancel any time on your Account page.</p>' : ''}`;
-      dlg.querySelector('[data-pay]').textContent = cfg.testPurchases ? `Pay ${money(price.now)} (test)` : 'Continue to payment';
+        ${price.per ? `<p class="muted small" style="margin-top:6px">Renews every ${price.per} until you cancel. Cancel any time on your Account page.</p>` : ''}`;
+      dlg.querySelector('[data-pay]').textContent = cfg.testPurchases ? `Pay ${money(today)} (test)` : 'Continue to payment';
       dlg.querySelector('[data-pay-note]').textContent = cfg.testPurchases ? 'Test checkout: no card is charged.' : 'Secure payment by Stripe.';
       dlg.querySelector('[data-error]').hidden = true;
       dlg.querySelector('[data-pay]').onclick = async (ev) => {
@@ -187,7 +236,7 @@
 
     document.querySelectorAll('[data-buy]').forEach((btn) =>
       btn.addEventListener('click', async () => {
-        const product = btn.dataset.buy;
+        const product = btn.dataset.buy === 'plus' ? period : btn.dataset.buy;
         if (!account) account = await signIn();
         if (!account) return;
         render();

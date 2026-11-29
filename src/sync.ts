@@ -2,7 +2,7 @@
 // Rule: never lose progress. Numbers keep the higher value, lists are combined, and choices
 // (equipped items, settings) follow this phone.
 import { betterRun } from './game';
-import { RANKS } from './meta';
+import { RANKS, type Meta } from './meta';
 import type { Save } from './storage';
 
 const maxRecord = <K extends string | number>(a: Record<K, number>, b: Record<K, number>) => {
@@ -18,7 +18,24 @@ const unionBy = <T>(a: T[], b: T[], key: (t: T) => string | number) => {
 const laterDay = <T extends { day: string }>(a: T, b: T, count: (t: T) => number): T =>
   a.day === b.day ? (count(a) >= count(b) ? a : b) : a.day > b.day ? a : b;
 
-export function mergeSaves(local: Save, cloud: Save): Save {
+/**
+ * mode 'join' (signing in, a phone meets the account): the wallet keeps the higher value.
+ * mode 'update' (regular syncs while playing): the wallet follows this phone, so spending
+ * stars isn't undone by the cloud's older, higher number. Lists still combine.
+ */
+/** The League standing: a rank changed by hand (testing) on the newest side wins; otherwise the higher rank. */
+function pickLeague(l: Meta['league'], c: Meta['league']) {
+  const lt = l.rankSetAt ?? 0;
+  const ct = c.rankSetAt ?? 0;
+  if (lt !== ct) return ct > lt ? c : l;
+  return RANKS.indexOf(c.rank) > RANKS.indexOf(l.rank) ? c : l;
+}
+
+export function mergeSaves(local: Save, cloud: Save, mode: 'join' | 'update' = 'join'): Save {
+  const wallet =
+    mode === 'update'
+      ? { starWallet: local.starWallet, crowns: local.crowns, shields: local.shields }
+      : { starWallet: Math.max(local.starWallet, cloud.starWallet), crowns: Math.max(local.crowns, cloud.crowns), shields: Math.max(local.shields, cloud.shields) };
   const runs = { ...local.survivalBest };
   for (const k of Object.keys(cloud.survivalBest) as (keyof Save['survivalBest'])[]) {
     if (!runs[k] || betterRun(cloud.survivalBest[k], runs[k])) runs[k] = cloud.survivalBest[k];
@@ -30,10 +47,8 @@ export function mergeSaves(local: Save, cloud: Save): Save {
     tierStars: maxRecord(local.tierStars, cloud.tierStars),
     tierPalette: local.tierPalette,
     survivalBest: runs,
-    // The wallet moves to the server with the League backend; until then keep the higher value.
-    starWallet: Math.max(local.starWallet, cloud.starWallet),
-    crowns: Math.max(local.crowns, cloud.crowns),
-    shields: Math.max(local.shields, cloud.shields),
+    // The wallet moves to the server in A2 (roadmap); until then see `mode` above.
+    ...wallet,
     owned: {
       woods: union(local.owned.woods, cloud.owned.woods),
       animations: union(local.owned.animations, cloud.owned.animations),
@@ -45,7 +60,7 @@ export function mergeSaves(local: Save, cloud: Save): Save {
     endlessDay: laterDay(local.endlessDay, cloud.endlessDay, (d) => d.runs),
     meta: {
       ...lm,
-      league: RANKS.indexOf(cm.league.rank) > RANKS.indexOf(lm.league.rank) ? cm.league : lm.league,
+      league: pickLeague(lm.league, cm.league),
       trophies: unionBy(lm.trophies, cm.trophies, (t) => t.id),
       titles: union(lm.titles, cm.titles),
       title: lm.title ?? cm.title,

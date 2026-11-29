@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
+import { playSound } from './sound';
 import { INK, PAINT, WOOD } from './theme';
 import { HammerIcon, TrophyIcon, type } from './ui';
 
@@ -42,7 +43,10 @@ export function TabBar({ tab, onTab, dots }: { tab: Tab; onTab: (t: Tab) => void
         return (
           <Pressable
             key={it.id}
-            onPress={() => onTab(it.id)}
+            onPress={() => {
+              if (!active) playSound('tap');
+              onTab(it.id);
+            }}
             style={styles.item}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}

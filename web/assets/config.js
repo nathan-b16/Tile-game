@@ -10,9 +10,12 @@ window.TWIRLY_CONFIG = {
   purchaseLinks: {
     premium_lifetime: '',
     plus_monthly: '',
+    plus_yearly: '',
   },
   prices: {
     premium_lifetime: { now: 2.99, was: 4.99, note: 'Launch-week price' },
-    plus_monthly: { now: 9.99, per: 'month' },
+    // Launch week: the first month is $3.99 (an introductory offer), then $7.99.
+    plus_monthly: { now: 7.99, per: 'month', first: 3.99 },
+    plus_yearly: { now: 59.99, per: 'year', save: 37 },
   },
 };

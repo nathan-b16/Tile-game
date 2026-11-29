@@ -1,5 +1,6 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { Animated, BackHandler, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PaneActive, Portal } from './KeepAlive';
 import { MAX_WIDTH, useFit } from './layout';
 import { WOOD } from './theme';
 import { type, WoodGrain } from './ui';
@@ -16,6 +17,7 @@ export function Sheet({
   title,
   children,
   compact,
+  persistent,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -23,11 +25,36 @@ export function Sheet({
   children: ReactNode;
   /** Only as tall as its content (e.g. a player card), instead of most of the screen. */
   compact?: boolean;
+  /**
+   * Built once, ahead of time (shortly after the screen appears), and kept while closed, so it
+   * opens instantly every time. Drawn over the whole app through the PortalHost instead of a Modal.
+   */
+  persistent?: boolean;
 }) {
+  // Inside a hidden tab the drawer hides too (e.g. a game started from it).
+  const paneActive = useContext(PaneActive);
+  const shown = visible && paneActive;
   const { h, insets } = useFit();
   const sheetH = Math.round((h + insets.top) * 0.86);
   const [ty] = useState(() => new Animated.Value(2000));
   const scrollY = useRef(0);
+  // The drawer starts sliding right away; its contents (which can be heavy, e.g. All games)
+  // are built a frame later, so the tap feels instant.
+  const [showContent, setShowContent] = useState(false);
+  useEffect(() => {
+    if (!shown || persistent) return;
+    const id = requestAnimationFrame(() => setShowContent(true));
+    return () => {
+      cancelAnimationFrame(id);
+      setShowContent(false);
+    };
+  }, [shown, persistent]);
+  // Persistent: build the contents while nobody is looking, then keep them.
+  useEffect(() => {
+    if (!persistent) return;
+    const id = setTimeout(() => setShowContent(true), shown ? 0 : 700);
+    return () => clearTimeout(id);
+  }, [persistent, shown]);
   // Latest values for the gesture handlers, which are created once.
   const live = useRef({ sheetH, onClose });
   useEffect(() => {
@@ -39,7 +66,7 @@ export function Sheet({
   const [api] = useState(() => {
     const open = () => {
       ty.setValue(live.current.sheetH);
-      Animated.spring(ty, { toValue: 0, useNativeDriver, bounciness: 3, speed: 14 }).start();
+      Animated.spring(ty, { toValue: 0, useNativeDriver, bounciness: 2, speed: 24 }).start();
     };
     const close = () =>
       Animated.timing(ty, { toValue: live.current.sheetH, duration: 200, useNativeDriver }).start(() => live.current.onClose());
@@ -67,14 +94,22 @@ export function Sheet({
   });
 
   useEffect(() => {
-    if (visible) api.open();
-  }, [visible, api]);
+    if (shown) api.open();
+  }, [shown, api]);
+  // Android back button (a Modal handles it itself).
+  useEffect(() => {
+    if (!persistent || !shown) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      api.close();
+      return true;
+    });
+    return () => sub.remove();
+  }, [persistent, shown, api]);
 
   const backdrop = ty.interpolate({ inputRange: [0, sheetH], outputRange: [1, 0], extrapolate: 'clamp' });
 
-  return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={api.close} statusBarTranslucent>
-      <View style={styles.fill}>
+  const body = (
+      <View style={[styles.fill, persistent && [StyleSheet.absoluteFill, !shown && styles.hidden]]} pointerEvents={shown ? 'auto' : 'none'}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
           <Pressable style={{ flex: 1 }} onPress={api.close} accessibilityLabel="Close" />
         </Animated.View>
@@ -94,16 +129,22 @@ export function Sheet({
             }}
             contentContainerStyle={{ paddingBottom: (compact ? 16 : 28) + insets.bottom }}
           >
-            {children}
+            {showContent ? children : null}
           </ScrollView>
         </Animated.View>
       </View>
+  );
+  if (persistent) return <Portal live={shown} state={`${shown}-${showContent}`}>{body}</Portal>;
+  return (
+    <Modal visible={shown} transparent animationType="none" onRequestClose={api.close} statusBarTranslucent>
+      {body}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
+  hidden: { display: 'none' },
   backdrop: { backgroundColor: 'rgba(58,35,19,0.45)' },
   sheet: {
     width: '100%',

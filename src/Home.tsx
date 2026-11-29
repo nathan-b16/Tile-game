@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Board } from './Board';
 import { createRound, formatTime, LevelDef, Round, RunRecord } from './game';
@@ -8,6 +8,7 @@ import { Sheet } from './Sheet';
 import type { Trophy } from './meta';
 import { INK, PAINT } from './theme';
 import { Block, BoardGlyph, Carved, CrownIcon, Groove, HammerIcon, LockIcon, StarIcon, Stars, TrophyIcon, Tray, type } from './ui';
+import { ChampionsCupTrophy } from './ChampionsCup';
 
 type Size = 3 | 4 | 5;
 
@@ -34,6 +35,8 @@ type Props = {
   /** League trophies won (shown on the shelf); tapping the shelf opens the trophy cabinet. */
   trophies: Trophy[];
   onOpenTrophies: () => void;
+  /** The "Today's puzzle" card (DailyCard), shown under the trophy shelf. */
+  daily?: ReactNode;
 };
 
 const idxOf = (id: number) => LEVELS.findIndex((l) => l.id === id);
@@ -42,7 +45,7 @@ export function Home(p: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Sizes follow the screen: the hero tray uses the height left over (less room with a banner).
   const { w, h, compact } = useFit();
-  const heroBoard = Math.round(Math.min(w * 0.5, h - 600, 240));
+  const heroBoard = Math.round(Math.min(w * 0.5, h - 600 - (p.daily ? 86 : 0), 240));
   const showHero = heroBoard >= 90;
 
   // The hero is the biggest classic board you've opened.
@@ -94,14 +97,20 @@ export function Home(p: Props) {
       ) : (
         <Pressable onPress={p.onOpenTrophies} style={styles.trophyShelf} accessibilityRole="button" accessibilityLabel={`${p.trophies.length} trophies. Open the trophy cabinet`}>
           <View style={styles.trophyRow}>
-            {p.trophies.slice(-6).map((t) => (
-              <TrophyIcon key={t.id} size={34} color={t.place === 1 ? PAINT.yellow.side : t.place === 2 ? '#8D8D8D' : '#A0603A'} />
-            ))}
+            {p.trophies.slice(-6).map((t) =>
+              t.kind === 'cup' ? (
+                <ChampionsCupTrophy key={t.id} size={38} />
+              ) : (
+                <TrophyIcon key={t.id} size={34} color={t.place === 1 ? PAINT.yellow.side : t.place === 2 ? '#8D8D8D' : '#A0603A'} />
+              ),
+            )}
           </View>
           <Text style={[type.bold, { fontSize: 14 }]}>{p.trophies.length}</Text>
         </Pressable>
       )}
       <View style={styles.shelfEdge} />
+
+      {p.daily}
 
       <View style={styles.next}>
         {heroRound && showHero && (
@@ -143,7 +152,7 @@ export function Home(p: Props) {
         </View>
       </View>
 
-      <Sheet visible={drawerOpen} onClose={() => setDrawerOpen(false)} title="All games">
+      <Sheet persistent visible={drawerOpen} onClose={() => setDrawerOpen(false)} title="All games">
             <View style={styles.group}>
               <Text style={[type.display, styles.groupTitle, { color: INK.soft }]}>Classic</Text>
               {TIERS.map((t, i) => (

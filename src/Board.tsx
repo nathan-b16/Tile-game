@@ -1,8 +1,9 @@
-import { ComponentRef, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { ColorName, LevelDef } from './game';
-import { INK, PAINT } from './theme';
+import { INK, LOOK, PAINT } from './theme';
+import { revealDelay, waveSounds } from './reveal';
+import { symbolIndexMap } from './symbols';
 import { BulbIcon } from './ui';
 import { boardLayout, Pos } from './layout';
 import { Badge, ENTER_MS, EnterKind, Tile } from './Tile';
@@ -48,6 +49,8 @@ type Props = {
   enter?: EnterKind;
   /** Reveal the check results tile by tile, in reading order (not used in Endless). */
   revealCheck?: boolean;
+  /** Called when the last tile of the check reveal has finished (for the sounds that follow). */
+  onRevealEnd?: () => void;
 };
 
 /**
@@ -72,13 +75,18 @@ export function enterWaveMs(def: LevelDef, kind: EnterKind) {
 }
 
 /** Lays tiles out row by row: a plain grid for squares, an offset honeycomb for hexagons. */
-export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked, enter, revealCheck }: Props) {
+export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked, enter, revealCheck, onRevealEnd }: Props) {
   const { shape } = def;
-  const hitLayer = useRef<ComponentRef<typeof View>>(null);
   const { tiles, tileW, boardH } = boardLayout(def, width);
+  // Settings → Tile symbols: a different shape on each color of this board.
+  const symbols = LOOK.symbols ? symbolIndexMap(def.palette) : undefined;
   // Check reveal order: the tiles in play, one after another; the whole wave stays near a second.
   const checked = results ? tiles.map((_, i) => i).filter((i) => !active || active.includes(i)) : [];
-  const checkStep = Math.min(90, 1100 / Math.max(1, checked.length));
+
+  // The wave's sounds: each right tile plays the next note up the scale, each wrong tile a knock.
+  // Each tile plays its own sound the moment its hop or shake starts (see Tile), so they can't drift.
+  const wave = revealCheck && results ? waveSounds(results, checked) : [];
+  const lastTile = checked[checked.length - 1];
 
   return (
     <View style={{ width, height: boardH }}>
@@ -123,9 +131,19 @@ export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, o
             hidden={!inPlay || (litIndex !== undefined && litIndex !== null && litIndex !== i)}
             outline={outline}
             badge={badge}
+            symbols={symbols}
             enterKind={enter}
             enterDelay={enter ? enterDelay(enter, pos, tileW, width, boardH) : undefined}
-            check={revealCheck && results && checked.includes(i) ? { ok: results[i], delay: 250 + Math.round(checked.indexOf(i) * checkStep) } : undefined}
+            check={
+              revealCheck && results && checked.includes(i)
+                ? {
+                    ok: results[i],
+                    delay: revealDelay(checked.indexOf(i), checked.length),
+                    sound: wave.find((w) => w.tile === i)?.name,
+                    onDone: i === lastTile ? onRevealEnd : undefined,
+                  }
+                : undefined
+            }
           />
         );
       })}
@@ -134,15 +152,13 @@ export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, o
           the triangle under your finger, or the nearest one if you hit the gap between them. */}
       {shape === 'tri' && !disabled && onRotate && (
         <Pressable
-          ref={hitLayer}
           style={StyleSheet.absoluteFill}
-          onPress={(e) => {
-            // Tap position on the page, minus where this board sits on the page.
-            const { pageX, pageY } = e.nativeEvent;
-            hitLayer.current?.measure((_x, _y, _w, _h, left, top) => {
-              const i = pickTriangle(tiles, tileW, pageX - left, pageY - top);
-              if (i >= 0 && !locked.includes(i)) onRotate(i);
-            });
+          // On touch (not release), using the touch position inside this layer: no waiting for
+          // a measurement of where the board is on the screen, so the turn and click are instant.
+          onPressIn={(e) => {
+            const { locationX, locationY } = e.nativeEvent;
+            const i = pickTriangle(tiles, tileW, locationX, locationY);
+            if (i >= 0 && !locked.includes(i)) onRotate(i);
           }}
         />
       )}

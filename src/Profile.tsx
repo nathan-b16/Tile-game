@@ -9,6 +9,7 @@ import { NameEditor, nameProblem } from './SignIn';
 import { Sheet } from './Sheet';
 import { INK, LOOK, PAINT, WOOD } from './theme';
 import { Block, Carved, CrownIcon, StarIcon, TrophyIcon, type } from './ui';
+import { ChampionsCupTrophy } from './ChampionsCup';
 
 const RENAME_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
@@ -61,7 +62,7 @@ export function Profile(p: Props) {
             id={LOOK.banner}
             name={profile.signedIn ? (profile.name ?? '') : 'Guest'}
             title={profile.signedIn ? p.meta.title : null}
-            trophies={profile.signedIn ? p.meta.trophies : []}
+            trophies={profile.signedIn ? p.meta.trophies.map((t) => ({ place: t.place, cup: t.kind === 'cup' })) : []}
             topRight={
               profile.signedIn ? (
                 <Pressable
@@ -130,11 +131,11 @@ export function Profile(p: Props) {
             <View style={styles.trophies}>
               {p.meta.trophies.map((t) => (
                 <View key={t.id} style={styles.trophy}>
-                  <TrophyIcon size={34} color={t.place === 1 ? PAINT.yellow.side : t.place === 2 ? '#8D8D8D' : '#A0603A'} />
+                  {t.kind === 'cup' ? <ChampionsCupTrophy size={40} /> : <TrophyIcon size={34} color={t.place === 1 ? PAINT.yellow.side : t.place === 2 ? '#8D8D8D' : '#A0603A'} />}
                   <Text style={[type.bold, { fontSize: 12, textAlign: 'center' }]}>
-                    {t.place === 1 ? '1st' : t.place === 2 ? '2nd' : '3rd'}, {t.rank}
+                    {t.kind === 'cup' ? "Champions' Cup" : `${t.place === 1 ? '1st' : t.place === 2 ? '2nd' : '3rd'}, ${t.rank}`}
                   </Text>
-                  <Text style={[type.body, { fontSize: 11 }]}>Week {t.week}</Text>
+                  <Text style={[type.body, { fontSize: 11 }]}>{t.kind === 'cup' ? `Cup ${t.week}` : `Week ${t.week}`}</Text>
                 </View>
               ))}
             </View>

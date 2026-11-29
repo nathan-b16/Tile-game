@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { playSound } from './sound';
 import { RankBadge } from './League';
 import { MAX_WIDTH } from './layout';
 import { HistoryEntry, Rank, Trophy } from './meta';
@@ -15,6 +17,12 @@ export type WeekResult = {
 
 /** Shown once after a League week closes: place, promotion, crowns, trophy, title. */
 export function WeeklyResults({ result, onWearTitle, onClose }: { result: WeekResult | null; onWearTitle: (t: string) => void; onClose: () => void }) {
+  // A flourish when the ceremony opens: the trophy fanfare, or the promotion one.
+  useEffect(() => {
+    if (!result) return;
+    if (result.trophy) playSound('trophy');
+    else if (result.entry.outcome === 'up') playSound('promote');
+  }, [result]);
   if (!result) return null;
   const { entry, newRank, trophy, title, top3 } = result;
   const headline =

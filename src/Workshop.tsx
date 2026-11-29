@@ -11,6 +11,9 @@ import { BackIcon, Block, Carved, CrownIcon, HammerIcon, LockIcon, ShieldIcon, S
 
 type Props = {
   premium: boolean;
+  /** Premium Plus active: members-only items can be used. */
+  plusActive: boolean;
+  onOpenPaywall: () => void;
   starWallet: number;
   crowns: number;
   shields: number;
@@ -34,6 +37,14 @@ export function Workshop(p: Props) {
   const { w } = useFit();
   // About two and a half cards show at once, so the cut-off card hints that the row scrolls sideways.
   const cardW = Math.min(170, Math.floor((w - 40 - 24) / 2.4));
+  // Build the shelves one frame at a time (woods, then animations, then banners), so the screen
+  // appears the moment you tap Workshop instead of after everything is built.
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    if (stage >= 3) return;
+    const id = requestAnimationFrame(() => setStage((s) => s + 1));
+    return () => cancelAnimationFrame(id);
+  }, [stage]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -70,7 +81,7 @@ export function Workshop(p: Props) {
           </View>
         ) : (
           <>
-            <Section title="Wood backgrounds" line="Changes the screen, trays and drawer. Paid with crowns from the weekly league.">
+            <Section ready={stage >= 1} title="Wood backgrounds" line="Changes the screen, trays and drawer. Paid with crowns from the weekly league. Midnight Velvet is free for Premium Plus members.">
               <Row>
                 {WOODS.map((wd) => {
                   const own = p.owned.woods.includes(wd.id);
@@ -94,23 +105,28 @@ export function Workshop(p: Props) {
                           </View>
                         </View>
                       </View>
-                      <Action
-                        equipped={p.equipped.wood === wd.id}
-                        owned={own}
-                        earnOnly={wd.earnOnly}
-                        price={wd.crowns}
-                        currency="crowns"
-                        canAfford={wd.crowns !== null && p.crowns >= wd.crowns}
-                        onBuy={() => wd.crowns !== null && p.onBuyWood(wd.id, wd.crowns)}
-                        onUse={() => p.onEquip({ wood: wd.id })}
-                      />
+                      {wd.plusOnly && !p.plusActive ? (
+                        // Members-only: free with Premium Plus.
+                        <Block paint="yellow" label="Premium Plus" onPress={p.onOpenPaywall} />
+                      ) : (
+                        <Action
+                          equipped={p.equipped.wood === wd.id}
+                          owned={own || !!wd.plusOnly}
+                          earnOnly={wd.earnOnly}
+                          price={wd.crowns}
+                          currency="crowns"
+                          canAfford={wd.crowns !== null && p.crowns >= wd.crowns}
+                          onBuy={() => wd.crowns !== null && p.onBuyWood(wd.id, wd.crowns)}
+                          onUse={() => p.onEquip({ wood: wd.id })}
+                        />
+                      )}
                     </Card>
                   );
                 })}
               </Row>
             </Section>
 
-            <Section title="Tile animations" line="Plays when you go on to the next puzzle.">
+            <Section ready={stage >= 2} title="Tile animations" line="Plays when you go on to the next puzzle.">
               <Row>
                 {ANIMATIONS.map((a) => {
                   const own = p.owned.animations.includes(a.id);
@@ -136,7 +152,7 @@ export function Workshop(p: Props) {
               </Row>
             </Section>
 
-            <Section title="Banners" line="A picture at the top of your profile. Other players see it when they tap your name in the League.">
+            <Section ready={stage >= 3} title="Banners" line="A picture at the top of your profile. Other players see it when they tap your name in the League.">
               <Row>
                 {BANNERS.map((b) => {
                   const own = p.owned.banners.includes(b.id);
@@ -164,7 +180,7 @@ export function Workshop(p: Props) {
               </Row>
             </Section>
 
-            <Section title="Streak shields" line={`Protects your streak once. You can hold up to ${MAX_SHIELDS}. Streaks start with the Daily puzzle.`}>
+            <Section title="Streak shields" line={`Protects your streak once. You can hold up to ${MAX_SHIELDS}. A shield is used by itself when you miss a day of the Daily puzzle.`}>
               <View style={styles.bannerRow}>
                 <View style={[styles.shieldRow, { flex: 1 }]}>
                   {Array.from({ length: MAX_SHIELDS }, (_, i) => (
@@ -207,12 +223,13 @@ export function Workshop(p: Props) {
   );
 }
 
-function Section({ title, line, children }: { title: string; line: string; children: ReactNode }) {
+/** A Workshop shelf. Until `ready`, it shows an empty placeholder (see the staged build in Workshop). */
+function Section({ title, line, children, ready = true }: { title: string; line: string; children: ReactNode; ready?: boolean }) {
   return (
     <View style={styles.section}>
       <Text style={[type.display, { fontSize: 20 }]}>{title}</Text>
       <Text style={[type.body, styles.sectionLine]}>{line}</Text>
-      {children}
+      {ready ? children : <View style={styles.placeholder} />}
     </View>
   );
 }
@@ -330,6 +347,7 @@ const styles = StyleSheet.create({
   lockedTitle: { fontSize: 22, textAlign: 'center', marginTop: 12 },
   lockedLine: { fontSize: 15, lineHeight: 21, textAlign: 'center', marginTop: 6 },
   section: { marginTop: 22 },
+  placeholder: { height: 150, borderRadius: 14, backgroundColor: 'rgba(255,240,210,0.25)' },
   sectionLine: { fontSize: 13, marginTop: 2, marginBottom: 10 },
   row: { marginHorizontal: -20 },
   rowContent: { paddingHorizontal: 20, gap: 12 },

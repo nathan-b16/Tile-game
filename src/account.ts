@@ -4,7 +4,21 @@ import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { errorText, supabase } from './backend';
+import { utcDayString } from './daily';
+import type { LevelDef, Round } from './game';
 import { normalizeSave, Save } from './storage';
+
+/**
+ * The streak to show today. A streak is still alive if the last Daily was yesterday or today,
+ * or if the shields held can cover the missed days (they're used when the next Daily is played).
+ */
+export function liveStreak(s: Streak | null, today = utcDayString()) {
+  if (!s || !s.last_day) return { days: 0, shieldsNeeded: 0, playedToday: false };
+  const gap = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${s.last_day}T00:00:00Z`)) / 86400000);
+  if (gap <= 1) return { days: s.current, shieldsNeeded: 0, playedToday: gap === 0 };
+  const missed = gap - 1;
+  return missed <= s.shields ? { days: s.current, shieldsNeeded: missed, playedToday: false } : { days: 0, shieldsNeeded: 0, playedToday: false };
+}
 
 export type Entitlements = {
   premium: boolean;
@@ -14,7 +28,25 @@ export type Entitlements = {
   plus_will_renew: boolean;
   plus_in_grace: boolean;
   plus_store: string | null;
+  /** plus_monthly or plus_yearly */
+  plus_product: string | null;
 };
+
+/** Days in a row the player finished the Daily puzzle (server row; see daily migration). */
+export type Streak = { current: number; best: number; last_day: string | null; shields: number };
+export type DailyResult = { correct: number; total: number; ms: number; stars: number };
+/** Today's board from the server (the clock starts the first time it's opened). */
+export type DailyBoard = { day: string; def: LevelDef; round: Round; startedAt: string; result: DailyResult | null };
+export type DailySubmit = DailyResult & {
+  day: string;
+  results: boolean[];
+  streak: { current: number; best: number; shields: number; shieldsUsed: number; reward: number };
+  /** Today's players so far (including you) and how many of them solved it (all tiles right). */
+  players: number;
+  solved: number;
+};
+/** Server gifts the app adds to the wallet: monthly Premium Plus gift, streak reward… */
+export type Gift = { source: string; stars: number; crowns: number };
 
 export type AccountState = {
   /** Backend configured and a session (guest or real) is ready. */
@@ -26,9 +58,12 @@ export type AccountState = {
   displayName: string | null;
   nameChangedAt: number | null;
   ent: Entitlements | null;
+  streak: Streak | null;
+  /** Today's Daily puzzle result (UTC day), once played. */
+  dailyToday: DailyResult | null;
 };
 
-export type Product = 'premium_lifetime' | 'plus_monthly';
+export type Product = 'premium_lifetime' | 'plus_monthly' | 'plus_yearly';
 /** 'upgrade' = this guest account gets the email; 'signin' = the email already has an account. */
 export type CodeMode = 'upgrade' | 'signin';
 
@@ -41,15 +76,18 @@ const OFFLINE: AccountState = {
   displayName: null,
   nameChangedAt: null,
   ent: null,
+  streak: null,
+  dailyToday: null,
 };
 
-const ENT_COLUMNS = 'premium,premium_lifetime,plus_active,plus_expires_at,plus_will_renew,plus_in_grace,plus_store';
+const ENT_COLUMNS = 'premium,premium_lifetime,plus_active,plus_expires_at,plus_will_renew,plus_in_grace,plus_store,plus_product';
 
 /**
- * Keeps the account in sync. `onGift` is called with stars/crowns the server gave (monthly
- * Premium Plus gift) once they've been claimed, so the app can add them to the wallet.
+ * Keeps the account in sync. `onGift` is called with the stars/crowns the server gave (monthly
+ * Premium Plus gift, Daily streak reward) once they've been claimed, so the app can add them to
+ * the wallet.
  */
-export function useAccount(onGift: (stars: number, crowns: number) => void) {
+export function useAccount(onGift: (gifts: Gift[]) => void) {
   const [state, setState] = useState<AccountState>(OFFLINE);
   const giftRef = useRef(onGift);
   useEffect(() => {
@@ -59,19 +97,19 @@ export function useAccount(onGift: (stars: number, crowns: number) => void) {
   const claimGifts = useCallback(async () => {
     if (!supabase) return;
     const { data } = await supabase.rpc('claim_grants');
-    const rows = (data ?? []) as { stars: number; crowns: number }[];
-    const stars = rows.reduce((s, r) => s + r.stars, 0);
-    const crowns = rows.reduce((s, r) => s + r.crowns, 0);
-    if (stars || crowns) giftRef.current(stars, crowns);
+    const rows = ((data ?? []) as Gift[]).filter((r) => r.stars || r.crowns);
+    if (rows.length) giftRef.current(rows);
   }, []);
 
   const loadAll = useCallback(
     async (session: Session) => {
       if (!supabase) return;
       const u = session.user;
-      const [{ data: profile }, { data: ent }] = await Promise.all([
+      const [{ data: profile }, { data: ent }, { data: streak }, { data: dailyToday }] = await Promise.all([
         supabase.from('profiles').select('display_name,name_changed_at').eq('id', u.id).maybeSingle(),
         supabase.from('entitlements').select(ENT_COLUMNS).eq('user_id', u.id).maybeSingle(),
+        supabase.from('streaks').select('current,best,last_day,shields').eq('user_id', u.id).maybeSingle(),
+        supabase.from('daily_results').select('correct,total,ms,stars').eq('user_id', u.id).eq('day', utcDayString()).maybeSingle(),
       ]);
       const providers = (u.app_metadata?.providers as string[] | undefined) ?? [];
       setState({
@@ -83,6 +121,8 @@ export function useAccount(onGift: (stars: number, crowns: number) => void) {
         displayName: profile?.display_name ?? null,
         nameChangedAt: profile?.name_changed_at ? Date.parse(profile.name_changed_at) : null,
         ent: (ent as Entitlements | null) ?? null,
+        streak: (streak as Streak | null) ?? null,
+        dailyToday: (dailyToday as DailyResult | null) ?? null,
       });
       claimGifts();
     },
@@ -130,6 +170,10 @@ export function useAccount(onGift: (stars: number, crowns: number) => void) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'entitlements', filter: `user_id=eq.${uid}` }, (msg) => {
         const row = msg.new as Entitlements;
         setState((s) => (s.userId === uid ? { ...s, ent: row } : s));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'streaks', filter: `user_id=eq.${uid}` }, (msg) => {
+        const row = msg.new as Streak;
+        setState((s) => (s.userId === uid ? { ...s, streak: row } : s));
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'grants', filter: `user_id=eq.${uid}` }, () => {
         claimGifts();
@@ -213,6 +257,43 @@ export function useAccount(onGift: (stars: number, crowns: number) => void) {
     await refresh();
   }
 
+  // ---- Daily puzzle (docs/roadmap-features-and-engineering.md, A1) ----
+
+  /** Today's board. Opening it starts the server's clock (one scored try per day). */
+  async function getDaily(): Promise<DailyBoard> {
+    if (!supabase) throw new Error('The Daily puzzle needs the internet.');
+    const { data, error } = await supabase.functions.invoke('daily', { body: { action: 'get' } });
+    if (error) throw new Error(errorText(error));
+    if (data?.error) throw new Error(data.error);
+    return data as DailyBoard;
+  }
+
+  /** Send the finished board; the server checks it and updates the streak. */
+  async function submitDaily(turns: number[], buildMs: number): Promise<DailySubmit> {
+    if (!supabase) throw new Error('Offline');
+    const { data, error } = await supabase.functions.invoke('daily', { body: { action: 'submit', turns, buildMs } });
+    if (error) throw new Error(errorText(error));
+    if (data?.error) throw new Error(data.error);
+    const r = data as DailySubmit;
+    setState((s) => ({
+      ...s,
+      dailyToday: { correct: r.correct, total: r.total, ms: r.ms, stars: r.stars },
+      streak: { current: r.streak.current, best: r.streak.best, shields: r.streak.shields, last_day: r.day },
+    }));
+    claimGifts(); // a 7-day streak reward arrives as a gift
+    return r;
+  }
+
+  /** Buy a streak shield (the app takes the stars). At most 2. */
+  async function buyShield(): Promise<number> {
+    if (!supabase) throw new Error('Connect to the internet to buy shields.');
+    const { data, error } = await supabase.rpc('buy_shield');
+    if (error) throw new Error(errorText(error));
+    const n = data as number;
+    setState((s) => ({ ...s, streak: s.streak ? { ...s.streak, shields: n } : { current: 0, best: 0, last_day: null, shields: n } }));
+    return n;
+  }
+
   async function downloadSave(): Promise<Save | null> {
     if (!supabase || !state.userId) return null;
     const { data } = await supabase.from('game_saves').select('data').eq('user_id', state.userId).maybeSingle();
@@ -224,7 +305,7 @@ export function useAccount(onGift: (stars: number, crowns: number) => void) {
     await supabase.from('game_saves').upsert({ user_id: state.userId, data: save, updated_at: new Date().toISOString() });
   }
 
-  return { ...state, sendCode, verifyCode, completeProfile, rename, setLook, signOut, deleteAccount, testPurchase, downloadSave, uploadSave, refresh };
+  return { ...state, getDaily, submitDaily, buyShield, sendCode, verifyCode, completeProfile, rename, setLook, signOut, deleteAccount, testPurchase, downloadSave, uploadSave, refresh };
 }
 
 export type Account = ReturnType<typeof useAccount>;
@@ -233,8 +314,9 @@ export type Account = ReturnType<typeof useAccount>;
 export function planText(ent: Entitlements | null, premiumLocal: boolean) {
   if (ent?.plus_active) {
     const date = ent.plus_expires_at ? new Date(ent.plus_expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '';
-    if (ent.plus_in_grace) return 'Premium Plus: payment problem, please update your card';
-    return ent.plus_will_renew ? `Premium Plus: renews on ${date}` : `Premium Plus: ends on ${date}`;
+    const name = ent.plus_product === 'plus_yearly' ? 'Premium Plus (yearly)' : 'Premium Plus';
+    if (ent.plus_in_grace) return `${name}: payment problem, please update your card`;
+    return ent.plus_will_renew ? `${name}: renews on ${date}` : `${name}: ends on ${date}`;
   }
   if (ent?.premium_lifetime) return 'Premium: yours forever';
   if (premiumLocal) return 'Premium (testing switch)';

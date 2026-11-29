@@ -31,8 +31,10 @@ export type Paint = keyof typeof PAINT;
  * The equipped home banner and background pattern (see skins.ts). WOOD, INK, PAINT.wood and LOOK are
  * switched in place by applySkin(), so always read them while drawing, never copy them at startup.
  */
-export const LOOK: { banner: string; pattern: 'grain' | 'planks'; chip: string } = {
+export const LOOK: { banner: string; pattern: 'grain' | 'planks'; chip: string; symbols: boolean } = {
   banner: 'none',
+  /** Settings → Tile symbols: draw a shape on every color (set by the app each render). */
+  symbols: false,
   /** Background drawing: plain wood grain, or weathered painted planks (paint = WOOD.birch). */
   pattern: 'grain',
   /** Bare-wood color showing through chipped paint (planks only). */

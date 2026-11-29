@@ -1,6 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Meta } from './meta';
+import { playSound } from './sound';
 import { Sheet } from './Sheet';
 import { INK, PAINT } from './theme';
 import { BackIcon, Block, type } from './ui';
@@ -40,6 +41,12 @@ type Props = {
     onAddCrowns: () => void;
     onAddStars: () => void;
     onWeeklyResults: () => void;
+    /** Champions' Cup with sample players: in it or not, and joining at a seed / leaving. */
+    inCup: boolean;
+    onJoinCup: (seed: number) => void;
+    onLeaveCup: () => void;
+    /** Moves you to the next League rank (Pine → … → Gold Leaf → Pine). */
+    onNextRank: () => void;
     onResetAll: () => void;
     /** Backend only: send a test store event (renewal, cancel, expiry, refund). */
     onStoreEvent?: (product: 'premium_lifetime' | 'plus_monthly', type: string, refund?: boolean) => void;
@@ -81,6 +88,7 @@ export function Settings(p: Props) {
             line={p.plusStore ? `Manage it ${MANAGE[p.plusStore] ?? 'where you bought it'}.` : undefined}
           />
           {!p.premium && <Row label="Get Premium" onPress={p.onOpenPaywall} />}
+          <Row label="Compare plans" onPress={p.onOpenPaywall} line="Free, Premium and Premium Plus side by side." />
           <Row label="Restore purchases" onPress={async () => setNote((await p.onRestore()) ? 'Premium restored.' : 'No purchases found for this account.')} />
           {note && <Text style={[type.body, styles.note]}>{note}</Text>}
         </Group>
@@ -100,12 +108,23 @@ export function Settings(p: Props) {
         </Group>
 
         <Group title="Sound and haptics">
-          <ToggleRow label="Sounds" value={s.sound} onChange={(v) => p.onSettings({ sound: v })} line="Sounds are coming soon." />
+          <ToggleRow label="Sounds" value={s.sound} onChange={(v) => p.onSettings({ sound: v })} line="Wooden clicks, marimba notes and chimes." />
+          <Row
+            label="Play a test sound"
+            onPress={() => playSound('perfect')}
+            line="Hear nothing? Check the Sounds switch, your phone's volume and its silent switch."
+          />
+          <ToggleRow
+            label="Sounds when phone is on silent"
+            value={s.soundOnSilent}
+            onChange={(v) => p.onSettings({ soundOnSilent: v })}
+            line="Off: your phone's silent switch mutes the game."
+          />
           <ToggleRow label="Vibration" value={s.haptics} onChange={(v) => p.onSettings({ haptics: v })} line="A light tap when tiles turn and when you check." />
         </Group>
 
         <Group title="Accessibility">
-          <ToggleRow label="Tile symbols" value={s.symbols} onChange={(v) => p.onSettings({ symbols: v })} line="Shapes on each color to help with color blindness (coming soon)." />
+          <ToggleRow label="Tile symbols" value={s.symbols} onChange={(v) => p.onSettings({ symbols: v })} line="A different shape on every color, to help with color blindness." />
         </Group>
 
         <Group title="Help">
@@ -128,7 +147,16 @@ export function Settings(p: Props) {
           <ToggleRow label="Premium" value={p.premium} onChange={p.testing.onTogglePremium} />
           <Row label="+50 crowns" onPress={p.testing.onAddCrowns} />
           <Row label="+100 stars" onPress={p.testing.onAddStars} />
+          <Row label={`League rank: ${p.meta.league.rank}`} onPress={p.testing.onNextRank} line="Tap for the next rank. In Gold Leaf, This week shows the blue Champions' Cup line under 4th place." />
           <Row label="End the League week now" onPress={p.testing.onWeeklyResults} line="Shows the weekly results ceremony with your current place." />
+          {p.testing.inCup ? (
+            <Row label="Leave the Champions' Cup" onPress={p.testing.onLeaveCup} line="Takes you out of the test Cup (your runs are forgotten)." />
+          ) : (
+            <>
+              <Row label="Join the Champions' Cup as seed 6" onPress={() => p.testing.onJoinCup(6)} line="Starts in Round 1 against seed 11. Every round opens at once, with sample players." />
+              <Row label="Join the Champions' Cup as seed 1" onPress={() => p.testing.onJoinCup(1)} line="Skips Round 1, straight to the quarter-finals." />
+            </>
+          )}
           {p.testing.onStoreEvent && (
             <>
               <Row label="Plus: next month renews" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'RENEWAL')} line="Pays the monthly gift again." />

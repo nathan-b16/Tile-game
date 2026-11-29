@@ -1,0 +1,34 @@
+# Runs on every push and pull request: shared-code copy, typecheck, lint, unit tests, and the
+# database migrations on a fresh Supabase (docs/roadmap-features-and-engineering.md, B4).
+name: Check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run sync-shared -- --check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      # Starts Postgres and applies every migration; fails if any migration has an error.
+      - run: supabase db start
+      # Database tests (supabase/tests/*.sql), when there are any.
+      - run: if ls supabase/tests/*.sql >/dev/null 2>&1; then supabase test db; fi

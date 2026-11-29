@@ -6,14 +6,26 @@ import { MAX_WIDTH } from './layout';
 import { INK, PAINT, WOOD } from './theme';
 import { Block, type, WoodGrain } from './ui';
 
-const PERKS = [
-  'Shapes and Twists: 10 more ways to play',
-  'The weekly League: ranks, trophies, crowns',
-  'Carpentry Workshop: woods, tile animations, banners',
-  'Unlimited Endless runs',
-  '5 clues a day instead of 1',
-  'No ads, ever',
+/**
+ * What each plan includes, shown as a table so the differences are easy to see.
+ * true = ✓, false = —, text = shown as is. Same rows as the website (web/premium.html).
+ */
+const PLAN_ROWS: [string, boolean | string, boolean | string, boolean | string][] = [
+  ['Classic boards and Daily puzzle', true, true, true],
+  ['Shapes and Twists', false, true, true],
+  ['Endless runs', '3 a day', 'No limit', 'No limit'],
+  ['Weekly League', 'Watch', 'Play', 'Play'],
+  ['Carpentry Workshop', false, true, true],
+  ['Clues a day', '1', '5', '8'],
+  ['Stars every month', false, false, '150'],
+  ['Crowns every month', false, false, '5'],
+  ['Midnight Velvet wood', false, false, true],
+  ['Ads', 'None', 'None', 'None'],
 ];
+
+/** Prices (USD). In the stores these are the products' prices; launch week is an introductory offer. */
+const LAUNCH_WEEK = true;
+const PLUS = { monthly: '7.99', monthlyLaunch: '3.99', yearly: '59.99', yearlySave: 37 };
 
 type Props = {
   visible: boolean;
@@ -27,7 +39,7 @@ type Props = {
 };
 
 /**
- * Premium paywall: Premium ($4.99 once) and Premium Plus ($9.99/month with a monthly gift).
+ * Premium paywall: Premium ($4.99 once) and Premium Plus ($7.99/month or $59.99/year, with a monthly gift).
  * Purchases are test purchases (no store, no money) until RevenueCat and the stores are
  * connected (docs/accounts-and-payments-plan.md).
  */
@@ -35,6 +47,7 @@ export function Paywall({ visible, onClose, premium, plusActive, connected, onBu
   const [done, setDone] = useState<null | 'premium' | 'plus' | 'restored' | 'none'>(null);
   const [busy, setBusy] = useState<Product | 'restore' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [period, setPeriod] = useState<'plus_monthly' | 'plus_yearly'>('plus_yearly');
   const close = () => {
     setDone(null);
     setError(null);
@@ -45,7 +58,7 @@ export function Paywall({ visible, onClose, premium, plusActive, connected, onBu
     setError(null);
     try {
       await onBuy(product);
-      setDone(product === 'plus_monthly' ? 'plus' : 'premium');
+      setDone(product === 'premium_lifetime' ? 'premium' : 'plus');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -77,14 +90,7 @@ export function Paywall({ visible, onClose, premium, plusActive, connected, onBu
           ) : (
             <>
               <Text style={[type.display, styles.big]}>Twirly Tiles Premium</Text>
-              <View style={styles.perks}>
-                {PERKS.map((p) => (
-                  <View key={p} style={styles.perk}>
-                    <Check />
-                    <Text style={[type.bold, { fontSize: 16, flex: 1 }]}>{p}</Text>
-                  </View>
-                ))}
-              </View>
+              <PlanTable current={plusActive ? 2 : premium ? 1 : 0} />
 
               {/* Premium: one-time */}
               <View style={styles.plan}>
@@ -105,20 +111,38 @@ export function Paywall({ visible, onClose, premium, plusActive, connected, onBu
                 />
               </View>
 
-              {/* Premium Plus: monthly */}
+              {/* Premium Plus: monthly or yearly */}
               <View style={styles.plan}>
-                <View style={styles.planHead}>
-                  <Text style={[type.display, { fontSize: 22 }]}>Premium Plus</Text>
-                  <Text style={[type.display, styles.now]}>
-                    $9.99<Text style={[type.bold, { fontSize: 15 }]}>/month</Text>
-                  </Text>
+                <Text style={[type.display, { fontSize: 22 }]}>Premium Plus</Text>
+                <View style={styles.periods}>
+                  {(['plus_monthly', 'plus_yearly'] as const).map((id) => {
+                    const on = period === id;
+                    return (
+                      <Pressable
+                        key={id}
+                        onPress={() => setPeriod(id)}
+                        style={[styles.period, { borderColor: on ? INK.main : 'rgba(122,75,34,0.25)', backgroundColor: on ? 'rgba(255,240,210,0.8)' : 'transparent' }]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                      >
+                        <Text style={[type.bold, { fontSize: 14 }]}>{id === 'plus_monthly' ? 'Monthly' : 'Yearly'}</Text>
+                        <Text style={[type.display, { fontSize: 20 }]}>{id === 'plus_monthly' ? `$${PLUS.monthly}` : `$${PLUS.yearly}`}</Text>
+                        <Text style={[type.body, { fontSize: 12 }]}>{id === 'plus_monthly' ? 'a month' : `a year · save ${PLUS.yearlySave}%`}</Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
-                <Text style={[type.body, styles.planLine]}>Everything in Premium, plus 150 stars every month. Cancel any time.</Text>
+                {period === 'plus_monthly' && LAUNCH_WEEK && (
+                  <Text style={[type.bold, styles.launch]}>{`Launch week: first month $${PLUS.monthlyLaunch}, then $${PLUS.monthly} a month`}</Text>
+                )}
+                <Text style={[type.body, styles.planLine]}>
+                  Everything in Premium, plus 150 stars and 5 crowns every month, 8 clues a day, and the members-only Midnight Velvet wood. Cancel any time.
+                </Text>
                 <Block
                   paint="yellow"
-                  label={plusActive ? 'You have Premium Plus' : busy === 'plus_monthly' ? 'Subscribing…' : 'Get Premium Plus'}
+                  label={plusActive ? 'You have Premium Plus' : busy === period ? 'Subscribing…' : `Get Premium Plus ${period === 'plus_yearly' ? 'yearly' : 'monthly'}`}
                   disabled={plusActive || !!busy}
-                  onPress={() => buy('plus_monthly')}
+                  onPress={() => buy(period)}
                   style={{ marginTop: 10 }}
                 />
               </View>
@@ -147,6 +171,46 @@ export function Paywall({ visible, onClose, premium, plusActive, connected, onBu
   );
 }
 
+/** Free / Premium / Premium Plus side by side. `current` marks the player's plan (0, 1 or 2). */
+function PlanTable({ current }: { current: 0 | 1 | 2 }) {
+  const cols = [
+    { name: 'Free', price: '$0' },
+    { name: 'Premium', price: '$4.99 once' },
+    { name: 'Plus', price: `$${PLUS.monthly}/mo` },
+  ];
+  const cell = (v: boolean | string, col: number) =>
+    v === true ? <Check /> : v === false ? <Text style={[type.bold, styles.dash, { color: INK.faint }]}>—</Text> : <Text style={[type.bold, styles.cellText, col === 2 && { color: INK.main }]}>{v}</Text>;
+  return (
+    <View style={styles.table} accessibilityRole="summary" accessibilityLabel="What each plan includes">
+      {/* Header: plan names, prices, "Your plan" */}
+      <View style={styles.tRow}>
+        <View style={styles.tLabel} />
+        {cols.map((c, i) => (
+          <View key={c.name} style={[styles.tCol, i === 2 && styles.plusCol, i === 2 && styles.plusTop]}>
+            <Text style={[type.display, { fontSize: 15 }]} numberOfLines={1}>
+              {c.name}
+            </Text>
+            <Text style={[type.body, { fontSize: 10 }]} numberOfLines={1}>
+              {c.price}
+            </Text>
+            {current === i && <Text style={[type.bold, styles.yours]}>You</Text>}
+          </View>
+        ))}
+      </View>
+      {PLAN_ROWS.map(([label, ...vals], r) => (
+        <View key={label} style={[styles.tRow, r % 2 === 0 && styles.tStripe]}>
+          <Text style={[type.bold, styles.tLabel, styles.tLabelText]}>{label}</Text>
+          {vals.map((v, i) => (
+            <View key={i} style={[styles.tCol, i === 2 && styles.plusCol, i === 2 && r === PLAN_ROWS.length - 1 && styles.plusBottom]}>
+              {cell(v, i)}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function Check() {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24">
@@ -161,11 +225,24 @@ const styles = StyleSheet.create({
   close: { position: 'absolute', top: 14, right: 18, padding: 8 },
   center: { alignItems: 'center', marginTop: 80 },
   big: { fontSize: 32, lineHeight: 38, textAlign: 'center' },
-  perks: { marginTop: 22, gap: 12 },
-  perk: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  table: { marginTop: 20, borderRadius: 14, overflow: 'hidden', backgroundColor: 'rgba(255,240,210,0.35)' },
+  tRow: { flexDirection: 'row', alignItems: 'stretch' },
+  tStripe: { backgroundColor: 'rgba(122,75,34,0.07)' },
+  tLabel: { flex: 1, paddingVertical: 9, paddingLeft: 10, paddingRight: 4 },
+  tLabelText: { fontSize: 13, lineHeight: 17 },
+  tCol: { width: 66, alignItems: 'center', justifyContent: 'center', paddingVertical: 7 },
+  plusCol: { backgroundColor: 'rgba(247,189,34,0.22)' },
+  plusTop: { borderTopLeftRadius: 12, borderTopRightRadius: 12 },
+  plusBottom: { borderBottomLeftRadius: 12, borderBottomRightRadius: 12 },
+  cellText: { fontSize: 12, textAlign: 'center' },
+  dash: { fontSize: 16 },
+  yours: { fontSize: 10, marginTop: 2, paddingHorizontal: 6, borderRadius: 6, overflow: 'hidden', backgroundColor: 'rgba(63,158,70,0.25)' },
   plan: { marginTop: 18, backgroundColor: 'rgba(255,240,210,0.42)', borderRadius: 16, padding: 14 },
   planHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
   planLine: { fontSize: 14, lineHeight: 20, marginTop: 4 },
+  periods: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  period: { flex: 1, borderWidth: 2, borderRadius: 14, paddingVertical: 10, alignItems: 'center' },
+  launch: { fontSize: 14, marginTop: 8, color: PAINT.red.face },
   price: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   was: { fontSize: 17, textDecorationLine: 'line-through' },
   now: { fontSize: 26 },

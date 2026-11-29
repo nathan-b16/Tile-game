@@ -1,8 +1,13 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { ColorName, COLORS, Shape } from './game';
 import { tileHeight } from './layout';
+import { CHECK_MS } from './reveal';
+import { playSound } from './sound';
+import type { SoundName } from './soundNames';
+import { SymbolMark } from './SymbolMark';
+import { inkFor, polygonSpot, Spot, squareSpots, symbolFor } from './symbols';
 
 export type Badge = { color: string; content: ReactNode };
 
@@ -32,11 +37,19 @@ type Props = {
    * Check reveal: after this delay the ✓/✗ badge and outline pop in, and the tile hops (right)
    * or shakes (wrong). Leave out to show the result at once (Endless).
    */
-  check?: { ok: boolean; delay: number };
+  check?: {
+    ok: boolean;
+    delay: number;
+    /** Played the moment this tile's hop or shake starts, so sound and motion stay together. */
+    sound?: SoundName;
+    /** Called when this tile's reveal has finished (the board uses it on the last tile). */
+    onDone?: () => void;
+  };
+  /** Tile symbols: color name → shape number (symbolIndexMap). Leave out for plain colors. */
+  symbols?: Record<string, number>;
 };
 
-/** How long one tile's check reveal takes. */
-export const CHECK_MS = 420;
+export { CHECK_MS }; // how long one tile's check reveal takes (src/reveal.ts)
 
 /**
  * Tile animations, played when the next puzzle's board appears:
@@ -80,7 +93,7 @@ function shapePoints(shape: Shape, w: number, h: number, inset = 0, down = false
 
 const toStr = (pts: { x: number; y: number }[]) => pts.map((p) => `${p.x},${p.y}`).join(' ');
 
-export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check }: Props) {
+export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check, symbols }: Props) {
   const [anim] = useState(() => new Animated.Value(turns));
   const [flash] = useState(() => new Animated.Value(hidden ? 0 : 1));
   // Entrance animation: 0 = not yet in, 1 = settled. Without one the tile starts settled.
@@ -90,12 +103,31 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
   const sides = colors.length;
   const height = tileHeight(shape, width);
   const checkDelay = check?.delay;
+  // The latest sound/callback, read when the reveal starts and ends (re-renders don't restart it).
+  const checkRef = useRef(check);
+  useEffect(() => {
+    checkRef.current = check;
+  });
 
   useEffect(() => {
     if (checkDelay === undefined) return;
-    const a = Animated.timing(chk, { toValue: 1, duration: CHECK_MS, delay: checkDelay, easing: Easing.linear, useNativeDriver });
-    a.start();
-    return () => a.stop();
+    // Wait, then start the sound and the hop/shake in the same moment. (Separate timers for the
+    // sounds drifted behind the animation when the phone was busy drawing the result screen.)
+    let reveal: Animated.CompositeAnimation | null = null;
+    let stopped = false;
+    const wait = Animated.delay(checkDelay);
+    wait.start(({ finished }) => {
+      if (!finished || stopped) return;
+      const c = checkRef.current;
+      if (c?.sound) playSound(c.sound);
+      reveal = Animated.timing(chk, { toValue: 1, duration: CHECK_MS, easing: Easing.linear, useNativeDriver });
+      reveal.start((r) => r.finished && !stopped && checkRef.current?.onDone?.());
+    });
+    return () => {
+      stopped = true;
+      wait.stop();
+      reveal?.stop();
+    };
   }, [checkDelay, chk]);
 
   useEffect(() => {
@@ -127,6 +159,32 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
 
   const dot = width * 0.16;
   const badgeSize = Math.min(26, width * 0.38);
+
+  // Tile symbols: one shape per color wedge, drawn inside the turning part so it turns with the color.
+  // Tiny tiles (like the answer board) skip them: they would only be a smudge.
+  const symbolMarks =
+    symbols && Math.min(width, height) >= 22
+      ? (() => {
+          const center = { x: width / 2, y: height / 2 };
+          let spots: Spot[];
+          if (shape === 'square') spots = squareSpots(width);
+          else if (shape === 'hex' && colors.length === 3) {
+            // Cube: the middle of each of the three diamond faces
+            const v = shapePoints(shape, width, height);
+            spots = [0, 1, 2].map((k) => polygonSpot([center, v[(2 * k + 5) % 6], v[2 * k], v[(2 * k + 1) % 6]], center));
+          } else {
+            const all = shapePoints(shape, width, height, 0, down);
+            // A triangle's wedges are narrow near the middle, but 1.5 would put the symbol on the
+            // tile's edge, so they sit just a little further out and are smaller.
+            spots = all.map((p, k) => polygonSpot([center, p, all[(k + 1) % all.length]], center, shape === 'tri' ? 1.2 : 1.15));
+          }
+          const r = Math.max(3, Math.min(width, height) * (shape === 'tri' ? 0.058 : 0.1));
+          return spots.map((spot, k) => {
+            const ink = inkFor(COLORS[colors[k]]);
+            return <SymbolMark key={k} kind={symbolFor(symbols[colors[k]] ?? k)} spot={spot} r={r} fill={ink.fill} stroke={ink.stroke} />;
+          });
+        })()
+      : null;
 
   // Hexagons and triangles overlap their neighbours' boxes, so only the middle is tappable:
   // a band for hexagons, the inner circle for triangles.
@@ -189,6 +247,11 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
                 borderLeftColor: COLORS[colors[3]],
               }}
             />
+            {symbolMarks && (
+              <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+                {symbolMarks}
+              </Svg>
+            )}
           </View>
         ) : (
           <Svg width={width} height={height}>
@@ -220,6 +283,7 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
                 />
               );
             })}
+            {symbolMarks}
           </Svg>
         )}
       </Animated.View>
@@ -299,7 +363,9 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
       )}
 
       <Pressable
-        onPress={onPress}
+        // Turn the moment the finger touches the tile (not when it lifts), so the tile, its click
+        // and the buzz all happen right under your finger.
+        onPressIn={onPress}
         disabled={disabled}
         style={{ position: 'absolute', left: hitSide, right: hitSide, top: hitInset || hitSide, bottom: hitInset || hitSide }}
       />

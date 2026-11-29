@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import type { LevelDef } from './game';
 import { gridLayout, tileHeight } from './layout';
+import { playSound } from './sound';
 import { FONT, INK, LOOK, Paint, PAINT, WOOD } from './theme';
 
 /**
@@ -24,7 +25,9 @@ export function WoodGrain() {
   }
   const lines = [12, 31, 47, 66, 88, 104, 127, 149, 171, 188];
   return (
-    <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 200" preserveAspectRatio="none" pointerEvents="none">
+    // Explicit size: on the web an svg otherwise takes its height from the viewBox shape (twice its
+    // width), which made the page taller than the screen and let it scroll.
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 100 200" preserveAspectRatio="none" pointerEvents="none">
       {lines.map((y, i) => (
         <Path
           key={y}
@@ -267,6 +270,7 @@ export function Block({
   icon,
   size = 'md',
   style,
+  quiet,
 }: {
   label?: string;
   paint?: Paint;
@@ -275,12 +279,22 @@ export function Block({
   icon?: ReactNode;
   size?: 'md' | 'lg';
   style?: ViewStyle;
+  /** No button "tap" sound (for buttons that play their own, like Check). */
+  quiet?: boolean;
 }) {
   const p = PAINT[paint];
   const onLight = paint === 'yellow' || paint === 'wood';
   const depth = size === 'lg' ? 6 : 4;
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={[{ opacity: disabled ? 0.45 : 1 }, style]}>
+    <Pressable
+      onPress={() => {
+        if (!quiet) playSound('tap');
+        onPress();
+      }}
+      disabled={disabled}
+      accessibilityRole="button"
+      style={[{ opacity: disabled ? 0.45 : 1 }, style]}
+    >
       {({ pressed }) => (
         <View style={[styles.blockSide, { backgroundColor: p.side, paddingBottom: pressed ? 1 : depth, marginTop: pressed ? depth - 1 : 0 }]}>
           <View

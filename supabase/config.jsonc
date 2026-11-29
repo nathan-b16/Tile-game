@@ -471,7 +471,8 @@
   // Both check the caller themselves (RevenueCat's secret header / the player's token).
   "functions": {
     "revenuecat-webhook": { "verify_jwt": false },
-    "test-purchase": { "verify_jwt": false }
+    "test-purchase": { "verify_jwt": false },
+    "daily": { "verify_jwt": false }
   },
 
   "analytics": {

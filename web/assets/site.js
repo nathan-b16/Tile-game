@@ -18,7 +18,7 @@
     const [profile, priv, ent] = await Promise.all([
       sb.from('profiles').select('display_name').eq('id', user.id).maybeSingle(),
       sb.from('accounts_private').select('birth_year').eq('id', user.id).maybeSingle(),
-      sb.from('entitlements').select('premium,premium_lifetime,plus_active,plus_expires_at,plus_will_renew,plus_in_grace,plus_store').eq('user_id', user.id).maybeSingle(),
+      sb.from('entitlements').select('premium,premium_lifetime,plus_active,plus_expires_at,plus_will_renew,plus_in_grace,plus_store,plus_product').eq('user_id', user.id).maybeSingle(),
     ]);
     const birthYear = priv.data?.birth_year ?? null;
     return {
@@ -41,8 +41,9 @@
 
   function planText(ent) {
     if (ent?.plus_active) {
-      if (ent.plus_in_grace) return 'Premium Plus: payment problem, please update your card';
-      return ent.plus_will_renew ? `Premium Plus: renews on ${dateText(ent.plus_expires_at)}` : `Premium Plus: ends on ${dateText(ent.plus_expires_at)}`;
+      const name = ent.plus_product === 'plus_yearly' ? 'Premium Plus (yearly)' : 'Premium Plus';
+      if (ent.plus_in_grace) return `${name}: payment problem, please update your card`;
+      return ent.plus_will_renew ? `${name}: renews on ${dateText(ent.plus_expires_at)}` : `${name}: ends on ${dateText(ent.plus_expires_at)}`;
     }
     if (ent?.premium_lifetime) return 'Premium: yours forever';
     return 'Free';

@@ -7,6 +7,7 @@ import { Image, ImageSourcePropType, StyleProp, Text, View, ViewStyle } from 're
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { INK, PAINT } from './theme';
 import { TrophyIcon, type } from './ui';
+import { ChampionsCupTrophy } from './ChampionsCup';
 
 export type BannerScene = 'space' | 'christmas' | 'beach' | 'sakura' | 'sunset' | 'halloween';
 
@@ -59,7 +60,7 @@ export function NameBanner({
   id: string | null | undefined;
   name: string;
   title?: string | null;
-  trophies: { place: 1 | 2 | 3 }[];
+  trophies: { place: 1 | 2 | 3; cup?: boolean }[];
   /** e.g. the edit-name button. */
   topRight?: ReactNode;
   radius?: number;
@@ -102,7 +103,7 @@ export function NameBanner({
         {trophies.length > 0 && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 12, backgroundColor: pic ? 'rgba(0,0,0,0.4)' : 'rgba(255,240,210,0.6)' }}>
             {shown.map((t, i) => (
-              <TrophyIcon key={i} size={18} color={t.place === 1 ? PAINT.yellow.face : t.place === 2 ? '#C9C9C9' : '#C7804F'} />
+              t.cup ? <ChampionsCupTrophy key={i} size={20} /> : <TrophyIcon key={i} size={18} color={t.place === 1 ? PAINT.yellow.face : t.place === 2 ? '#C9C9C9' : '#C7804F'} />
             ))}
             {more > 0 && <Text style={[type.bold, { fontSize: 12, color: ink, marginLeft: 2 }]}>+{more}</Text>}
           </View>

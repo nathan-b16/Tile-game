@@ -35,7 +35,7 @@ export const EMPTY_SAVE: Save = {
   best: {},
   tierStars: { 3: 0, 4: 0, 5: 0 },
   tierPalette: { 3: 0, 4: 0, 5: 0 },
-  survivalBest: { grow: { rounds: 0, ms: 0 }, classic: { rounds: 0, ms: 0 }, league: { rounds: 0, ms: 0 } },
+  survivalBest: { grow: { rounds: 0, ms: 0 }, classic: { rounds: 0, ms: 0 }, league: { rounds: 0, ms: 0 }, cup: { rounds: 0, ms: 0 }, cupFinal: { rounds: 0, ms: 0 } },
   starWallet: 0,
   crowns: 0,
   shields: 0,

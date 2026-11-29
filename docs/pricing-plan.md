@@ -46,7 +46,10 @@ No banner, interstitial or rewarded ads in any tier. It keeps the wooden-toy fee
 
 ## Not for now
 
-- **Club / subscription:** now being planned as **Premium Plus**, $9.99/month with monthly stars and more; see [accounts-and-payments-plan.md](accounts-and-payments-plan.md). Not decided yet: its name, whether it includes crowns, and its final price.
+- **Club / subscription:** decided 2026-11-29: **Premium Plus**, $7.99/month or $59.99/year.
+  - Includes everything in Premium, 150 stars and 5 crowns every month, 8 clues a day, and the members-only Midnight Velvet wood.
+  - Launch week: the first month is $3.99. No free trial.
+  - See [accounts-and-payments-plan.md](accounts-and-payments-plan.md).
 - **Cosmetic packs** sold for money: not for now.
 - **Selling stars or crowns:** no. Both stay earn-only.
 

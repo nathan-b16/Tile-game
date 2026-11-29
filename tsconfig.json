@@ -1,7 +1,9 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    // TypeScript 6 doesn't load @types packages by itself. Node's types are for the tests that read files.
+    "types": ["node"]
   },
   // supabase/functions run on Deno (checked by the Supabase tools); web/ is the website.
   "exclude": ["node_modules", "supabase", "web"]

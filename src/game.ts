@@ -9,6 +9,20 @@ export const COLORS = {
   purple: '#8E44AD',
   teal: '#00ACC1',
   pink: '#EC407A',
+  // Colors for the extra four-color schemes (src/palettes.ts).
+  navy: '#1F3A8A',
+  sky: '#4FC3F7',
+  mint: '#5CD6A9',
+  cream: '#F4E6C3',
+  lime: '#9BD13A',
+  olive: '#7B8B2E',
+  brown: '#8B5A3C',
+  maroon: '#8E1B2D',
+  mustard: '#D2A21E',
+  coral: '#FF6F61',
+  peach: '#FFB38A',
+  lavender: '#B79CE0',
+  magenta: '#D81B8C',
 } as const;
 
 export type ColorName = keyof typeof COLORS;
@@ -66,7 +80,33 @@ export type Round = {
   spotTurns: number[];
 };
 
-export const randInt = (n: number) => Math.floor(Math.random() * n);
+/**
+ * Random numbers for building boards. Normally Math.random; while createRound runs with a seed
+ * it's a seeded generator, so the same seed builds the same board on every device and on the
+ * server (Daily puzzle, League).
+ */
+let rng: () => number = Math.random;
+
+/** mulberry32: small, fast, good enough for shuffling tiles. */
+export function seededRng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A whole number from a string, e.g. a seed from "secret:2026-11-29". */
+export function hashString(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+export const randInt = (n: number) => Math.floor(rng() * n);
 
 export function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -135,7 +175,19 @@ function matchingHexLook(rows: number[], palette: ColorName[]): ColorName[][] | 
 
 // ---------- Round creation ----------
 
-export function createRound(def: LevelDef): Round {
+/** Build a round. With a `seed`, the same def + seed always gives exactly the same round. */
+export function createRound(def: LevelDef, seed?: number): Round {
+  if (seed === undefined) return buildRound(def);
+  const before = rng;
+  rng = seededRng(seed);
+  try {
+    return buildRound(def);
+  } finally {
+    rng = before;
+  }
+}
+
+function buildRound(def: LevelDef): Round {
   const count = tileCount(def);
   const sides = sidesOf(def);
 

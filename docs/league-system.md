@@ -220,7 +220,7 @@ Opt-in push notifications (ask at a good moment, e.g. after the first League Run
 ## 12. Privacy, safety and store rules
 
 - **Privacy policy** describing account data, league data, analytics, push tokens; data deletion route.
-- **Kids:** if the app targets children, accounts, public names and leaderboards fall under COPPA (US) / GDPR-K (EU). Options: set the age rating 13+ for the league, or show only rank and an auto-generated name for under-13s.
+- **Kids:** if the app targets children, accounts, public names and leaderboards fall under COPPA (US) / GDPR-K (EU). **Decided 2026-11-29: under-13 players can join the League with an auto-generated name** (they can't choose or change it; already enforced by `complete_profile` and `set_display_name`). Check the current COPPA / GDPR-K rules before launch.
 - **Apple:** Sign in with Apple required if Google sign-in is offered; in-app account deletion required; all digital purchases via in-app purchase.
 - **No cash or gift-card prizes**; rewards are cosmetic (see league-plan.md).
 - **Workshop stays direct-purchase only** (no random boxes).

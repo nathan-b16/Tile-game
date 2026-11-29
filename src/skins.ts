@@ -7,7 +7,7 @@ import { BANNER_SCENES, type BannerScene } from './banners';
 type WoodColors = typeof WOOD;
 type InkColors = typeof INK;
 
-export type WoodId = 'birch' | 'cherry' | 'maple' | 'walnut' | 'ebony' | 'teal' | 'gold';
+export type WoodId = 'birch' | 'cherry' | 'maple' | 'walnut' | 'ebony' | 'teal' | 'gold' | 'velvet';
 export type AnimationId = 'none' | EnterKind;
 export type BannerId = 'none' | BannerScene;
 
@@ -23,6 +23,8 @@ export const WOODS: {
   name: string;
   crowns: number | null;
   earnOnly?: boolean;
+  /** Premium Plus members only: free to use while the subscription is active. */
+  plusOnly?: boolean;
   wood: WoodColors;
   ink: InkColors;
   /** 'planks' = weathered painted planks; WOOD.birch is the paint, `chip` the bare wood beneath. */
@@ -81,6 +83,14 @@ export const WOODS: {
     wood: { birch: '#E3C26E', birchLight: '#F0D68F', birchEdge: '#B8902F', groove: '#5E4310', drawer: '#D6B15A', grain: 'rgba(94, 67, 16, 0.10)' },
     ink: DARK_INK,
   },
+  {
+    id: 'velvet',
+    name: 'Midnight Velvet',
+    crowns: null,
+    plusOnly: true, // the first Premium Plus extra (decided 2026-11-29)
+    wood: { birch: '#3B2F5C', birchLight: '#554579', birchEdge: '#2A2045', groove: '#160F2A', drawer: '#47396C', grain: 'rgba(255, 255, 255, 0.05)' },
+    ink: { main: '#F1EAFB', soft: '#C9BCE6', faint: 'rgba(241, 234, 251, 0.5)' },
+  },
 ];
 
 /** Tile animations: how the board moves when you go on to the next puzzle. Price in stars. */
@@ -102,7 +112,7 @@ export const BANNERS: { id: BannerId; name: string; stars: number | null; line: 
 ];
 
 /** Daily clue budget per tier, and free Endless runs per day (see docs/pricing-plan.md). */
-export const CLUES_PER_DAY = { free: 1, premium: 5 };
+export const CLUES_PER_DAY = { free: 1, premium: 5, plus: 8 };
 export const FREE_ENDLESS_RUNS = 3;
 
 export const SHIELD_STARS = 10;
@@ -118,8 +128,10 @@ export const DEFAULT_EQUIPPED: Equipped = { wood: 'birch', animation: 'none', ba
  * Switch the app's look. The theme objects are shared and every component reads them while
  * drawing, so calling this before a render is enough for the whole screen to follow.
  */
-export function applySkin(e: Equipped) {
-  const wood = WOODS.find((w) => w.id === e.wood) ?? WOODS[0];
+export function applySkin(e: Equipped, plusActive = false) {
+  const found = WOODS.find((w) => w.id === e.wood) ?? WOODS[0];
+  // A members-only wood goes back to Birch when Premium Plus ends (it stays selected for when they return).
+  const wood = found.plusOnly && !plusActive ? WOODS[0] : found;
   Object.assign(WOOD, wood.wood);
   Object.assign(INK, wood.ink);
   PAINT.wood = { face: wood.wood.birchLight, side: wood.wood.birchEdge };

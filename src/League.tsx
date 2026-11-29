@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { formatTime } from './game';
 import {
-  DIVISION_SIZE,
   endsInText,
   hallOfFame,
   lastWeekPodium,
@@ -16,6 +15,9 @@ import {
 import { LEAGUE_RUNS_PER_DAY, Meta, Rank, RANKS } from './meta';
 import { Sheet } from './Sheet';
 import { NameBanner } from './banners';
+import { ChampionsCupTrophy } from './ChampionsCup';
+import { CupTab } from './CupTab';
+import { CUP_PER_DIVISION, type CupRound, type CupView } from './cup';
 import { INK, LOOK, PAINT } from './theme';
 import { Block, Carved, CrownIcon, LockIcon, StarIcon, TrophyIcon, type } from './ui';
 
@@ -51,13 +53,25 @@ type Props = {
   onOpenPaywall: () => void;
   onOpenSignIn: () => void;
   onIntroSeen: () => void;
+  /** The Champions' Cup as it stands, and starting your Cup run. */
+  cup: CupView;
+  cupChampions: { number: number; name: string; you?: boolean }[];
+  onPlayCup: (round: CupRound) => void;
+  /** Changes when the Cup view should come to the front (back from a Cup run). */
+  cupFocus: number;
 };
 
-type View_ = 'week' | 'fame' | 'rules';
+type View_ = 'week' | 'cup' | 'fame' | 'rules';
 
-/** League tab: rank + division, last week's podium, runs left, standings, Hall of Fame, rules. */
-export function League({ meta, premium, runsLeft, onStartRun, onOpenPaywall, onOpenSignIn, onIntroSeen }: Props) {
+/** League tab: rank + division, last week's podium, runs left, standings, Cup, Hall of Fame, rules. */
+export function League({ meta, premium, runsLeft, onStartRun, onOpenPaywall, onOpenSignIn, onIntroSeen, cup, cupChampions, onPlayCup, cupFocus }: Props) {
   const [view, setView] = useState<View_>('week');
+  // The tab stays built between visits, so switch to the Cup when asked (state adjusted during render).
+  const [seenCupFocus, setSeenCupFocus] = useState(cupFocus);
+  if (cupFocus !== seenCupFocus) {
+    setSeenCupFocus(cupFocus);
+    setView('cup');
+  }
   const [card, setCard] = useState<Standing | null>(null);
   const [introOpen, setIntroOpen] = useState(false);
   const week = weekInfo();
@@ -67,7 +81,7 @@ export function League({ meta, premium, runsLeft, onStartRun, onOpenPaywall, onO
   const standings = sampleDivision(
     week.id,
     rank,
-    playedThisWeek ? { name, title: meta.title, best: meta.league.best, trophies: meta.trophies.map((t) => ({ place: t.place, week: t.week })), weeks: meta.history.length + 1, banner: LOOK.banner } : null,
+    playedThisWeek ? { name, title: meta.title, best: meta.league.best, trophies: meta.trophies.map((t) => ({ place: t.place, week: t.week, cup: t.kind === 'cup' })), weeks: meta.history.length + 1, banner: LOOK.banner } : null,
   );
   const yourPlace = standings.findIndex((s) => s.you) + 1;
   const podium = lastWeekPodium(week.number, rank);
@@ -162,6 +176,7 @@ export function League({ meta, premium, runsLeft, onStartRun, onOpenPaywall, onO
           {(
             [
               ['week', 'This week'],
+              ['cup', 'Cup'],
               ['fame', 'Hall of Fame'],
               ['rules', 'Rules'],
             ] as [View_, string][]
@@ -176,8 +191,9 @@ export function League({ meta, premium, runsLeft, onStartRun, onOpenPaywall, onO
           <View>
             {standings.map((s, i) => (
               <View key={s.name + i}>
-                {i === PROMOTE && <Zone label="Top 5 move up" color={PAINT.green.face} />}
-                {i === standings.length - RELEGATE && standings.length >= DIVISION_SIZE && <Zone label="Bottom 5 move down" color={PAINT.red.face} />}
+                {/* Gold Leaf can't move up: its top 4 play the Champions' Cup instead (3 divisions × 4 = the 12). */}
+                {rank === 'Gold Leaf' ? i === CUP_PER_DIVISION && <Zone label="Top 4 enter the Champions' Cup" color={PAINT.blue.face} /> : i === PROMOTE && <Zone label="Top 5 move up" color={PAINT.green.face} />}
+                {i === standings.length - RELEGATE && standings.length > PROMOTE + RELEGATE && <Zone label="Bottom 5 move down" color={PAINT.red.face} />}
                 <Pressable onPress={() => setCard(s)} style={[styles.row, s.you && styles.rowYou]}>
                   <Text style={[type.display, styles.place]}>{i + 1}</Text>
                   <RankBadge rank={s.rank} />
@@ -196,8 +212,20 @@ export function League({ meta, premium, runsLeft, onStartRun, onOpenPaywall, onO
           </View>
         )}
 
+        {view === 'cup' && <CupTab view={cup} onPlay={onPlayCup} />}
+
         {view === 'fame' && (
           <View>
+            {/* Champions' Cup winners share the Hall of Fame (decided 2026-11-29), marked with the cup. */}
+            {cupChampions.map((c) => (
+              <View key={`cup${c.number}`} style={[styles.plaque, styles.cupPlaque]}>
+                <ChampionsCupTrophy size={34} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[type.display, { fontSize: 15 }]}>{`Champions' Cup ${c.number}`}</Text>
+                  <Text style={[type.bold, { fontSize: 15 }]}>{c.you ? `${c.name} (you)` : c.name}</Text>
+                </View>
+              </View>
+            ))}
             <Text style={[type.body, styles.note]}>Gold Leaf winners, week by week.</Text>
             {hallOfFame(week.number).map((h) => (
               <View key={h.week} style={styles.plaque}>
@@ -328,4 +356,5 @@ const styles = StyleSheet.create({
   zoneLine: { flex: 1, height: 2, borderRadius: 1 },
   sample: { fontSize: 12, textAlign: 'center', marginTop: 10 },
   plaque: { backgroundColor: 'rgba(255,240,210,0.35)', borderRadius: 12, padding: 12, marginTop: 8, gap: 3 },
+  cupPlaque: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

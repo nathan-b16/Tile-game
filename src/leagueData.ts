@@ -51,7 +51,7 @@ function sampleBanner(name: string) {
   return h % 3 === 0 ? 'none' : BANNER_SCENES[h % BANNER_SCENES.length].id;
 }
 
-export type ShelfTrophy = { place: 1 | 2 | 3; week: number };
+export type ShelfTrophy = { place: 1 | 2 | 3; week: number; cup?: boolean };
 
 const FIRST = ['Oak', 'Maple', 'Pine', 'Cedar', 'Birch', 'Willow', 'Hazel', 'Elm', 'Ash', 'Alder', 'Rowan', 'Teak', 'Cherry', 'Walnut', 'Juniper', 'Aspen'];
 const SECOND = ['Fox', 'Twirl', 'Bee', 'Tile', 'Owl', 'Spin', 'Wren', 'Badger', 'Cub', 'Pip', 'Moss', 'Acorn', 'Finch', 'Otter', 'Knot', 'Sprout'];
@@ -105,6 +105,11 @@ export function sampleDivision(weekId: string, rank: Rank, you: { name: string; 
       place: (1 + Math.floor(r() * 3)) as 1 | 2 | 3,
       week: Math.max(1, Math.round(((i + 1) / (count + 1)) * weeks)),
     }));
+    // Some long-time Gold Leaf players have won a Champions' Cup (own random stream, so the rest of
+    // the sample stays the same).
+    if (level === RANKS.length - 1 && weeks > 6 && rng(hash(`cupwin-${name}`))() < 0.18) {
+      trophies.push({ place: 1, week: Math.max(1, Math.floor(weeks / 2)), cup: true });
+    }
     players.push({ name, rank, title, rounds, ms, trophies, weeks, banner: sampleBanner(name) });
   }
   if (you && you.best.rounds > 0) {

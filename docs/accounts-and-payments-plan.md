@@ -27,7 +27,7 @@ Plan from 2026-11-26. Builds on [league-system.md](league-system.md) (accounts, 
   - testing rows for renew, cancel, expire, payment fails and refund
 - **Tested end to end in the browser:**
   - a guest adds an email, receives the code, picks a name, gets a cloud save
-  - Plus bought, 150 stars arrive
+  - Plus bought, 150 stars arrive (5 crowns were added to the gift on 2026-11-29)
   - Plus expires; a Premium purchase sent through the webhook from outside unlocks the open app within about a second
   - sign out leaves a clean guest; signing in again restores the name, Premium and stars
 - **Server checks:**
@@ -68,12 +68,16 @@ Plan from 2026-11-26. Builds on [league-system.md](league-system.md) (accounts, 
 
 ---
 
-## 0. Decisions needed before building
+## 0. Decisions
 
-1. **Backend:** Supabase in Docker on this PC (for building) or a free Supabase cloud project. The web checkout needs a public server for payment webhooks, so the **cloud project** is needed by the time payments are tested.
-2. **Second plan name and contents** (section 2). Placeholder name below: **Premium Plus**.
-3. **Crowns in the monthly plan:** crowns are currently the League's status currency ("earn-only, rare by design"). Selling them monthly means paying players buy League prestige. Options in section 2.3.
-4. **Who is the seller on the web:** you (with Stripe, you handle sales tax/VAT) or a "merchant of record" that handles tax for you (section 9).
+1. **Backend:** built locally on Supabase in Docker. The web checkout needs a public server for payment webhooks, so a **cloud project** is still needed by the time payments are tested.
+2. **Second plan:** decided 2026-11-29 (section 2.3):
+   - name **Premium Plus**, $7.99 a month or $59.99 a year
+   - launch-week first month $3.99, no free trial
+   - monthly gift of 150 stars and 5 crowns, 8 clues a day
+   - Midnight Velvet wood for members
+3. **Crowns in the monthly plan:** decided. 5 a month (section 2.3).
+4. **Who is the seller on the web:** left open on purpose (2026-11-29). Either you sell through Stripe and handle sales tax/VAT, or a "merchant of record" handles tax for you (section 9). It must be decided before the website takes real money.
 
 ---
 
@@ -127,16 +131,16 @@ Private (only the player and the server):
 
 ## 2. The two plans
 
-| | Free | **Premium** $4.99 once | **Premium Plus** $9.99 / month |
+| | Free | **Premium** $4.99 once | **Premium Plus** $7.99 / month or $59.99 / year |
 |---|---|---|---|
 | Classic boards, Daily puzzle | ✓ | ✓ | ✓ |
 | Shapes, Twists, unlimited Endless | — | ✓ | ✓ |
 | Weekly League | Read-only | ✓ | ✓ |
 | Carpentry Workshop | — | ✓ | ✓ |
-| Clues per day | 1 | 5 | 5 or more (decide) |
-| Monthly stars | — | — | e.g. 150 stars each month |
-| Monthly crowns | — | — | see 2.3 |
-| Future extras | — | — | ideas: a members-only wood or tile animation each month, private leagues with friends, detailed stats |
+| Clues per day | 1 | 5 | **8** |
+| Monthly stars | — | — | 150 stars each month |
+| Monthly crowns | — | — | 5 crowns each month (see 2.3) |
+| Members-only extras | — | — | **Midnight Velvet** wood background (the first one); more later |
 
 ### 2.1 Rules between the plans
 - **Premium Plus includes everything in Premium** while it's active.
@@ -149,15 +153,22 @@ Private (only the player and the server):
 - Each payout is stored with the payment's event ID, so the same renewal can't pay twice, even if the event arrives twice.
 - **Missed months don't stack:** if a subscription lapses for 2 months and restarts, the player gets one month's gift.
 - **Refund of a month:** that month's gift is taken back if it hasn't been spent; if it has, the wallet can't go below 0 and the account is flagged.
-- The app shows a small ceremony: "Your monthly gift: +150 stars".
+- The app shows a small ceremony: "Your monthly gift: +150 stars and +5 crowns".
 
-### 2.3 Crowns in the monthly plan (decide)
-Crowns buy wood backgrounds and are meant to show League success. Options:
-1. **No crowns in Plus** (recommended). Give stars plus one members-only cosmetic a month instead. The League stays "skill only".
-2. **A few crowns** (e.g. 5 a month = one 3rd place). Wood backgrounds get easier to buy, but still mostly earned.
-3. **Separate "member" items** that cost stars instead of crowns, so the crown items stay League-only.
-
-Also worth checking: **$9.99 a month is on the high side** for a casual puzzle game (many charge $2.99–$4.99 a month, with a yearly option). A yearly price (for example $49.99) usually sells well. Prices can be tested after launch.
+### 2.3 Name, price and gift (decided 2026-11-29)
+- **Name:** Premium Plus.
+- **Price:** $7.99 a month (lowered from $9.99).
+- **Monthly gift:** 150 stars and **5 crowns**.
+  - 5 crowns equals one 3rd place in the League.
+  - Wood backgrounds (50 crowns) get a little easier to buy, but are still mostly earned in the League.
+  - The amounts live in the `settings` table (`plus_monthly_gift`), so they can change without an app update.
+- **Yearly price:** **$59.99 a year** ("save 37%" against 12 × $7.99). Yearly members still get the gift **every month**:
+  - the first one comes with the purchase and with each yearly renewal
+  - the other eleven come from a daily scheduled job, `grant_yearly_gifts`, at 03:00 UTC
+- **Launch week:** Premium is $2.99, and Premium Plus monthly is **$3.99 for the first month**, then $7.99. In the stores this is an introductory offer.
+- **Free trial:** none.
+- **Clues:** 8 a day with Premium Plus.
+- **Members-only extra:** the **Midnight Velvet** wood background, free while Premium Plus is active. If the subscription ends, the app goes back to Birch, and Midnight Velvet returns when they subscribe again.
 
 ---
 
@@ -170,7 +181,7 @@ Also worth checking: **$9.99 a month is on the high side** for a casual puzzle g
 |---|---|---|---|
 | `premium_lifetime` | One-time (non-consumable) | App Store, Google Play, Web | `premium` |
 | `plus_monthly` | Auto-renewing subscription | App Store, Google Play, Web | `premium` + `plus` |
-| (later) `plus_yearly` | Auto-renewing subscription | all | `premium` + `plus` |
+| `plus_yearly` | Auto-renewing subscription | all | `premium` + `plus` |
 
 ### `entitlements` table (Supabase)
 | Column | Meaning |
@@ -259,7 +270,7 @@ Rules change often; read the current versions before release.
 Shows one of:
 - Free: "Get Premium" button (in the app: the store purchase; on the web: checkout).
 - Premium: "Premium, yours forever." + Premium Plus upsell.
-- Premium Plus: "Renews on 3 January, $9.99" or "Ends on 3 January" (if cancelled) or "Payment problem, update your card" (grace period), plus "Manage" (opens the right place: App Store, Google Play or the website).
+- Premium Plus: "Renews on 3 January, $7.99" or "Ends on 3 January" (if cancelled) or "Payment problem, update your card" (grace period), plus "Manage" (opens the right place: App Store, Google Play or the website).
 
 ---
 
