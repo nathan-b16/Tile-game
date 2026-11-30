@@ -1,13 +1,13 @@
 // Copies the pure game rules the server also needs into supabase/functions/_shared/, so the
 // app and the server build exactly the same boards. Deno needs ".ts" on relative imports, so
-// those are rewritten. Run after changing src/game.ts or src/daily.ts:
+// those are rewritten. Run after changing src/game.ts, src/daily.ts or src/leagueRules.ts:
 //   npm run sync-shared            (copy)
 //   npm run sync-shared -- --check (fail if the copies are out of date; used by `npm run check`)
 const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const FILES = ['game.ts', 'palettes.ts', 'daily.ts'];
+const FILES = ['game.ts', 'palettes.ts', 'daily.ts', 'leagueRules.ts'];
 const check = process.argv.includes('--check');
 let stale = [];
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { COLORS } from '../game';
-import { CLASSIC, randomSchemeIndex, SCHEMES, schemeForDay, SUNSET } from '../palettes';
-import { levelDef, LEVELS, PALETTES, tierDef, TIERS } from '../levels';
+import { CLASSIC, randomSchemeIndex, SCHEMES, SCHEMES3, SCHEMES6, schemeForDay, schemesFor, SUNSET } from '../palettes';
+import { GAME_GOAL, GROUPS, levelDef, LEVELS, PALETTES, tierDef, TIERS } from '../levels';
 
 // ---- Color distance (CIE Lab, "delta E"): about 20 is easy to tell apart, under 10 is hard ----
 const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -67,6 +67,30 @@ describe('four-color schemes', () => {
   });
 });
 
+describe.each([
+  ['three-color', SCHEMES3, 3],
+  ['six-color', SCHEMES6, 6],
+] as const)('%s sets', (_k, sets, n) => {
+  test('the original colors stay first; every set has its own name, id and colors', () => {
+    expect(sets[0].colors).toEqual(n === 3 ? ['red', 'yellow', 'blue'] : ['red', 'orange', 'yellow', 'green', 'blue', 'purple']);
+    expect(new Set(sets.map((s) => s.id)).size).toBe(sets.length);
+    expect(new Set(sets.map((s) => [...s.colors].sort().join())).size).toBe(sets.length);
+    for (const s of sets) {
+      expect(s.colors).toHaveLength(n);
+      expect(new Set(s.colors).size).toBe(n);
+    }
+  });
+
+  // Six colors can't be as far apart as four, so they must be at least as clear as the Rainbow
+  // the game always had; three-color sets meet the same bar as the four-color ones.
+  const [plain, cvd] = n === 3 ? [30, 9] : [28.5, 9];
+  test.each(sets.map((s) => [s.name, s] as const))('%s: easy to tell apart, also with red-green color blindness', (_name, s) => {
+    expect(closestPair(s.colors)).toBeGreaterThanOrEqual(plain);
+    expect(closestPair(s.colors, (c) => simulate(PROTAN, c))).toBeGreaterThanOrEqual(cvd);
+    expect(closestPair(s.colors, (c) => simulate(DEUTAN, c))).toBeGreaterThanOrEqual(cvd);
+  });
+});
+
 describe('where schemes are used', () => {
   test('a Classic board uses the scheme it is given, wrapping around the list', () => {
     expect(tierDef(TIERS[0], 0).palette).toEqual(CLASSIC);
@@ -74,11 +98,25 @@ describe('where schemes are used', () => {
     expect(tierDef(TIERS[2], SCHEMES.length).palette).toEqual(CLASSIC);
   });
 
-  test('four-color Shapes and Twists take a scheme; the others keep their own colors', () => {
-    const swapped = LEVELS.filter((l) => levelDef(l, 4).palette !== l.palette).map((l) => l.title);
-    expect(swapped.sort()).toEqual(['Echo', 'Flash', 'Heart', 'Mirror', 'Spot the Change', 'Turned']);
-    for (const l of LEVELS.filter((l) => l.palette.length !== 4)) expect(levelDef(l, 4)).toBe(l);
-    expect(levelDef(LEVELS.find((l) => l.title === 'Heart')!, 4).palette).toEqual(SCHEMES[4].colors);
+  test('every Shape and Twist takes a color set with its own number of colors', () => {
+    for (const l of LEVELS) {
+      const sets = schemesFor(l.palette.length);
+      expect(sets.length).toBeGreaterThan(4);
+      expect(levelDef(l, 2).palette).toEqual(sets[2].colors);
+      expect(levelDef(l, 2).palette).toHaveLength(l.palette.length);
+      expect(levelDef(l, 2).scheme).toBe(sets[2].name);
+      // Index 0 is the level's original colors.
+      expect(levelDef(l, 0).palette).toEqual(l.palette);
+    }
+    expect(levelDef(LEVELS.find((l) => l.title === 'Cubes')!, 1).palette).toEqual(SCHEMES3[1].colors);
+    expect(levelDef(LEVELS.find((l) => l.title === 'Flower')!, 1).palette).toEqual(SCHEMES6[1].colors);
+  });
+
+  test('the Heart is gone, and every game collects 50 stars', () => {
+    expect(LEVELS.map((l) => l.title)).not.toContain('Heart');
+    expect(GROUPS.flatMap((g) => g.ids).every((id) => LEVELS.some((l) => l.id === id))).toBe(true);
+    expect(GAME_GOAL).toBe(50);
+    expect(TIERS.map((t) => t.goal)).toEqual([50, 50, 50]);
   });
 
   test('the Daily puzzle: a different scheme every day, the same for everyone', () => {

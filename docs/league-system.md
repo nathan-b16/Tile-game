@@ -61,7 +61,7 @@ A league needs to know who is who across devices, so every league player needs a
 | `equipped` | user_id, wood, finish, banner, title | |
 | `seasons` | id, starts_at, ends_at, number | 4 weeks each |
 | `league_weeks` | id, season_id, starts_at, ends_at, status (open/closing/closed) | |
-| `divisions` | id, week_id, rank (Pine…Gold Leaf), number, size | ~30 players |
+| `divisions` | id, week_id, rank (Bronze…Gold), number, size | ~30 players |
 | `division_members` | division_id, user_id, joined_at, best_rounds, best_ms, attempts_used, final_place, outcome (up/stay/down) | Standings |
 | `attempts` | id, user_id, week_id, started_at, finished_at, seed, status (in_progress/finished/abandoned/rejected), rounds, ms, client_version, device_id | One row per League Run |
 | `attempt_rounds` | attempt_id, round, seed, shown_at, play_started_at, submitted_at, tile_turns, correct | Per-round evidence for validation |
@@ -95,7 +95,7 @@ All times UTC. The backend runs scheduled jobs.
 
 ## 4. Divisions and matchmaking
 
-- **Ranks:** Pine → Oak → Walnut → Ebony → Gold Leaf. New players start in **Pine**.
+- **Ranks:** Bronze → Silver → Gold. New players start in **Bronze**.
 - **Division size:** target **30**. A new division of a rank opens when all open divisions of that rank are full.
 - **Placement:** on a player's first League Run of the week they join the first non-full division of their rank. Joining late in the week is allowed (they just have less time).
 - **Small player counts (early days):** if a division has fewer than 10 members when the week closes, merge standings with the nearest division of the same rank for the reward calculation, or scale promotion slots: promote top `max(1, round(size × 0.17))`, relegate bottom same.
@@ -104,9 +104,9 @@ All times UTC. The backend runs scheduled jobs.
 ### Promotion and relegation (division of 30)
 | Place | Outcome |
 |---|---|
-| 1–5 | Move up one rank (Gold Leaf stays Gold Leaf) |
+| 1–5 | Move up one rank (Gold stays Gold) |
 | 6–25 | Stay |
-| 26–30 | Move down one rank (Pine stays Pine) |
+| 26–30 | Move down one rank (Bronze stays Bronze) |
 
 Ties in place (same rounds, same time to the tenth of a second) are broken by **who reached it first**.
 
@@ -166,13 +166,13 @@ From [league-plan.md](league-plan.md):
 | 2nd | **10 crowns** + silver trophy |
 | 3rd | **5 crowns** + bronze trophy |
 | Top 5 | Promotion to the next rank |
-| Gold Leaf division winner | Eligible for earn-only items (gold-inlaid wood, Champion color set) |
+| Gold division winner | Eligible for earn-only items (gold-inlaid wood, Champion color set) |
 | End of season (4 weeks) | Monthly trophy in the wood of the highest rank reached, limited season banner, rank drops one level |
 
 - Every grant is written to `rewards` (audit trail) by the closing job, and shown to the player on their next app open ("Your weekly results" screen).
 - **Trophies** go on the home-screen trophy shelf (empty until the first one).
 - **Last week's top 3** of the player's division are shown at the top of the league leaderboard (podium).
-- **Hall of Fame:** a wooden plaque listing weekly winners; show the Gold Leaf winners globally plus the winner of the player's own division.
+- **Hall of Fame:** a wooden plaque listing weekly winners; show the Gold winners globally plus the winner of the player's own division.
 - Participation rewards: none for now (decided).
 
 ---

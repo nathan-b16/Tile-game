@@ -15,7 +15,7 @@ Two tiers only: **Free** and **Premium** ($4.99, one-time purchase).
 | **Classic** boards 3×3, 4×4, 5×5 (star collections) | ✓ | ✓ |
 | **Daily puzzle** (to be built) | ✓ | ✓ |
 | **Endless**: Survival, Classic Survival | 3 runs a day | Unlimited |
-| **Shapes**: Flower, Cubes, Triangles, Heart, Honeycomb | — | ✓ |
+| **Shapes**: Flower, Cubes, Triangles, Honeycomb | — | ✓ |
 | **Twists**: Flash, Echo, Mirror, Turned, Spot the Change | — | ✓ |
 | **Weekly League** | Standings and last week's top 3, read-only | ✓ Play, ranks, rewards |
 | **Carpentry Workshop** (spend earned stars and crowns) | — | ✓ |

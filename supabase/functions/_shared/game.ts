@@ -35,6 +35,8 @@ export type LevelDef = {
   title: string;
   /** Short tag shown on the level card, e.g. "New colors". */
   tag?: string;
+  /** Name of the color set this game uses ("Sunset"), when it was picked from a list. */
+  scheme?: string;
   shape: Shape;
   /** Tiles per row. Hex rows are offset into a honeycomb. */
   rows: number[];

@@ -472,7 +472,8 @@
   "functions": {
     "revenuecat-webhook": { "verify_jwt": false },
     "test-purchase": { "verify_jwt": false },
-    "daily": { "verify_jwt": false }
+    "daily": { "verify_jwt": false },
+    "league": { "verify_jwt": false }
   },
 
   "analytics": {

@@ -17,7 +17,7 @@ Sizes are rough: **S** = a day or two, **M** = about a week, **L** = two weeks o
 You asked for 10 new four-color schemes wherever there are four colors, except Endless. They are in `src/palettes.ts`: **Classic, Sunset** (as before), then **Ocean, Candy, Autumn, Berry, Forest, Neon, Pastel, Fire, Winter, Jewel**.
 
 - **Classic boards (3×3, 4×4, 5×5):** the colors move to the next scheme each time you pass a game. Saved games keep working: Classic and Sunset stay first in the list, and new schemes are only ever added at the end.
-- **Shapes and Twists with four colors** (Heart, Flash, Echo, Mirror, Turned, Spot the Change): a random scheme each time, never the same twice in a row. Flower, Cubes, Triangles and Honeycomb keep their own colors.
+- **Every Shape and Twist** gets a different color set every round, never the same twice in a row: the four-color ones from the 12 schemes, Cubes and Triangles from 8 three-color sets, Flower and Honeycomb from 6 six-color sets (`SCHEMES3`, `SCHEMES6` in src/palettes.ts, added 2026-12-01). Classic boards move to the next scheme every round. The Heart shape was removed (2026-12-01).
 - **Daily puzzle:** a different scheme every day, the same for everyone (the server uses the same list). The size and time still follow the weekday.
 - **Endless and the League:** unchanged, always Classic.
 - **Checked by tests:** every scheme has four different colors that are easy to tell apart (CIE Lab distance of at least 30), and stays readable for red-green color blindness (at least 9 after a simulation). A few schemes' colors were changed because they failed that test.
@@ -219,7 +219,7 @@ Wooden plaques on a shelf in **Me → Plaques**. Locked ones are dark outlines w
 | **Daily player** | 7, 30, 100 Daily puzzles finished |
 | **Streak** | 7, 30, 100, 365 days (the profile badges planned in the roadmap are these plaques) |
 | **Sharp eyes** | Solve a Daily that fewer than 25% of players solved |
-| **League** | First League Run, reach Oak, Walnut, Ebony, Gold Leaf; finish in the top 3 |
+| **League** | First League Run, reach Silver and Gold; finish in the top 3 |
 | **Collector** | Own 5 woods, 3 banners, every tile animation |
 | **Goal getter** | Finish all 3 goals on 7 different days |
 

@@ -40,13 +40,6 @@ type Props = {
     onTogglePremium: () => void;
     onAddCrowns: () => void;
     onAddStars: () => void;
-    onWeeklyResults: () => void;
-    /** Champions' Cup with sample players: in it or not, and joining at a seed / leaving. */
-    inCup: boolean;
-    onJoinCup: (seed: number) => void;
-    onLeaveCup: () => void;
-    /** Moves you to the next League rank (Pine → … → Gold Leaf → Pine). */
-    onNextRank: () => void;
     onResetAll: () => void;
     /** Backend only: send a test store event (renewal, cancel, expiry, refund). */
     onStoreEvent?: (product: 'premium_lifetime' | 'plus_monthly', type: string, refund?: boolean) => void;
@@ -147,16 +140,6 @@ export function Settings(p: Props) {
           <ToggleRow label="Premium" value={p.premium} onChange={p.testing.onTogglePremium} />
           <Row label="+50 crowns" onPress={p.testing.onAddCrowns} />
           <Row label="+100 stars" onPress={p.testing.onAddStars} />
-          <Row label={`League rank: ${p.meta.league.rank}`} onPress={p.testing.onNextRank} line="Tap for the next rank. In Gold Leaf, This week shows the blue Champions' Cup line under 4th place." />
-          <Row label="End the League week now" onPress={p.testing.onWeeklyResults} line="Shows the weekly results ceremony with your current place." />
-          {p.testing.inCup ? (
-            <Row label="Leave the Champions' Cup" onPress={p.testing.onLeaveCup} line="Takes you out of the test Cup (your runs are forgotten)." />
-          ) : (
-            <>
-              <Row label="Join the Champions' Cup as seed 6" onPress={() => p.testing.onJoinCup(6)} line="Starts in Round 1 against seed 11. Every round opens at once, with sample players." />
-              <Row label="Join the Champions' Cup as seed 1" onPress={() => p.testing.onJoinCup(1)} line="Skips Round 1, straight to the quarter-finals." />
-            </>
-          )}
           {p.testing.onStoreEvent && (
             <>
               <Row label="Plus: next month renews" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'RENEWAL')} line="Pays the monthly gift again." />
@@ -166,7 +149,7 @@ export function Settings(p: Props) {
               <Row label="Premium: refund" onPress={() => p.testing.onStoreEvent!('premium_lifetime', 'CANCELLATION', true)} />
             </>
           )}
-          <Row label="Reset everything" danger onPress={p.testing.onResetAll} line="Wipes all progress on this phone, like a fresh install." />
+          <Row label="Reset everything" danger onPress={p.testing.onResetAll} line="Signs out and wipes all progress on this phone, like a fresh install." />
         </Group>
       </ScrollView>
 

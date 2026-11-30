@@ -46,6 +46,7 @@ export function mergeSaves(local: Save, cloud: Save, mode: 'join' | 'update' = '
     best: maxRecord(local.best, cloud.best),
     tierStars: maxRecord(local.tierStars, cloud.tierStars),
     tierPalette: local.tierPalette,
+    levelScheme: { ...cloud.levelScheme, ...local.levelScheme },
     survivalBest: runs,
     // The wallet moves to the server in A2 (roadmap); until then see `mode` above.
     ...wallet,

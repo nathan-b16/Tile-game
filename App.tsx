@@ -25,9 +25,8 @@ import { FEEDBACK, resultFeedback, tapFeedback } from './src/feedback';
 import { playSound, SOUND, warmUpSounds } from './src/sound';
 import { resultSounds } from './src/reveal';
 import { League } from './src/League';
-import { CUP_CROWNS, cupInfo, cupMode, CupRound, cupView, ROUND_NAMES } from './src/cup';
-import { sampleDivision, utcDay, weekInfo } from './src/leagueData';
-import { DEFAULT_META, HistoryEntry, LEAGUE_RUNS_PER_DAY, Meta, RANKS } from './src/meta';
+import { leagueAbandon, LeagueResult, leagueResults, leagueRound, leagueStart, leagueSubmit, LeagueSubmit, markResultsSeen, useLeague } from './src/leagueClient';
+import { DEFAULT_META, HistoryEntry, LEAGUE_RUNS_PER_DAY, Meta } from './src/meta';
 import { Paywall } from './src/Paywall';
 import { Profile } from './src/Profile';
 import { Settings } from './src/Settings';
@@ -37,8 +36,8 @@ import { Tutorial } from './src/Tutorial';
 import { WeeklyResults, WeekResult } from './src/WeeklyResults';
 import { Workshop } from './src/Workshop';
 import { fitBoard, MAX_WIDTH, useFit } from './src/layout';
-import { ENDLESS, EndlessMode, levelDef, LEVELS, PALETTES, survivalDef, tierDef, TIERS } from './src/levels';
-import { randomSchemeIndex } from './src/palettes';
+import { ENDLESS, EndlessMode, GAME_GOAL, levelDef, LEVELS, PALETTES, survivalDef, tierDef, TIERS } from './src/levels';
+import { randomSchemeIndex, schemesFor } from './src/palettes';
 import { LOOK, PAINT, WOOD } from './src/theme';
 import { BackIcon, Block, BulbIcon, Groove, Stars, Tray, type, WoodGrain } from './src/ui';
 
@@ -70,12 +69,21 @@ export default function App() {
   );
 }
 
-const isCup = (mode: EndlessMode) => mode === 'cup' || mode === 'cupFinal';
 function modeTitle(mode: EndlessMode) {
   if (mode === 'league') return 'League Run';
-  if (mode === 'cup') return "Champions' Cup";
-  if (mode === 'cupFinal') return 'Cup Final';
   return ENDLESS.find((e) => e.mode === mode)?.title ?? 'Endless';
+}
+
+/** A closed League week as the results ceremony shows it. */
+function weekResultOf(r: LeagueResult): WeekResult {
+  const entry: HistoryEntry = { week: r.week, rank: r.rankBefore, place: r.place ?? 0, size: r.size ?? 0, outcome: r.outcome ?? 'stay', crowns: r.crowns };
+  return {
+    entry,
+    newRank: r.rankAfter,
+    trophy: r.trophy ? { id: `league-w${r.week}`, week: r.week, place: r.trophy, rank: r.rankBefore, kind: 'weekly' } : null,
+    title: r.title,
+    top3: r.top3,
+  };
 }
 
 function Game() {
@@ -110,13 +118,19 @@ function Game() {
   /** Endless: rebuild time of every cleared round in this run, added up. */
   const [runMs, setRunMs] = useState(0);
   /** Why the last Endless run ended (null = the round was cleared). */
-  const [endReason, setEndReason] = useState<'wrong' | 'left' | null>(null);
+  const [endReason, setEndReason] = useState<'wrong' | 'left' | 'rejected' | 'offline' | null>(null);
   const [unlockAll, setUnlockAll] = useState(false);
   /** Classic boards: stars collected so far, and which color set the next game uses. */
   const [tierStars, setTierStars] = useState<Record<Size, number>>({ 3: 0, 4: 0, 5: 0 });
   const [tierPalette, setTierPalette] = useState<Record<Size, number>>({ 3: 0, 4: 0, 5: 0 });
+  /** Shapes/Twists: each level's color set for its next round (moves on only after a finished round). */
+  const [levelScheme, setLevelScheme] = useState<Record<number, number>>({});
   /** Set after a classic game: the board size it opened, if any. */
   const [justOpened, setJustOpened] = useState<Size | null>(null);
+  /** Set after a Shapes/Twists round: the level (index) it opened, if any. */
+  const [justOpenedLevel, setJustOpenedLevel] = useState<number | null>(null);
+  /** Stars this round added to its game's collection (0 once all 50 are collected). */
+  const [gained, setGained] = useState(0);
   /** Echo: how many tiles of the sequence are in play this step; how the last step ended. */
   const [echoStep, setEchoStep] = useState(1);
   const [echoOutcome, setEchoOutcome] = useState<'next' | 'over' | 'done' | null>(null);
@@ -135,10 +149,14 @@ function Game() {
   /** Profile, League standing, trophies, titles, history, settings (see src/meta.ts). */
   const [meta, setMeta] = useState<Meta>(DEFAULT_META);
   const [tab, setTab] = useState<Tab>('play');
-  /** Champions' Cup: the round of the Cup run being played, and opening League on the Cup view. */
-  const [cupRound, setCupRound] = useState<CupRound>(1);
-  /** Bumped to make the League tab show the Cup (back from a Cup run). */
-  const [cupFocus, setCupFocus] = useState(0);
+  /** The League Run being played: the server's run id (boards and checks come from the server). */
+  const leagueAttempt = useRef<string | null>(null);
+  /** Waiting for the server to start a run or hand out the next board. */
+  const [leagueBusy, setLeagueBusy] = useState(false);
+  /** The server's verdict on the last League round (null while it's checking). */
+  const [leagueCheck, setLeagueCheck] = useState<{ ok: true; r: LeagueSubmit } | { ok: false; message: string } | null>(null);
+  /** Closed League weeks not shown yet: the first one is on screen (WeeklyResults). */
+  const [resultsQueue, setResultsQueue] = useState<LeagueResult[]>([]);
   /**
    * Tabs that have been built. They stay built (hidden) when you leave them, so switching back is
    * instant. Play is built first; the others are built in the background soon after start.
@@ -146,10 +164,8 @@ function Game() {
   const [builtTabs, setBuiltTabs] = useState<Tab[]>(['play']);
   if (!builtTabs.includes(tab)) setBuiltTabs([...builtTabs, tab]); // shown = built, however it got there
   const showTab = setTab;
-  const cupRewardRef = useRef<number | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
-  const [weekResult, setWeekResult] = useState<WeekResult | null>(null);
   /** True once the saved progress has been read (nothing is saved before that). */
   const [loaded, setLoaded] = useState(false);
   // Soon after start, build the other tabs in the background (hidden), so the first visit to
@@ -173,8 +189,13 @@ function Game() {
       const giftCrowns = gifts.reduce((s, g) => s + g.crowns, 0);
       setStarWallet((w) => w + giftStars);
       setCrowns((c) => c + giftCrowns);
-      const amount = [giftStars && `+${giftStars} stars`, giftCrowns && `+${giftCrowns} crowns`].filter(Boolean).join(' and ');
-      const streakOnly = gifts.every((g) => g.source === 'streak');
+      // League crowns are shown by the weekly results ceremony, not as a gift.
+      const shown = gifts.filter((g) => g.source !== 'league_week');
+      if (shown.length === 0) return;
+      const shownStars = shown.reduce((s, g) => s + g.stars, 0);
+      const shownCrowns = shown.reduce((s, g) => s + g.crowns, 0);
+      const amount = [shownStars && `+${shownStars} stars`, shownCrowns && `+${shownCrowns} crowns`].filter(Boolean).join(' and ');
+      const streakOnly = shown.every((g) => g.source === 'streak');
       playSound(streakOnly ? 'streak' : 'gift');
       setNotice(
         streakOnly
@@ -203,6 +224,7 @@ function Game() {
     setBest(sv.best);
     setTierStars(sv.tierStars);
     setTierPalette(sv.tierPalette);
+    setLevelScheme(sv.levelScheme);
     setSurvivalBest(sv.survivalBest);
     setStarWallet(sv.starWallet);
     setCrowns(sv.crowns);
@@ -222,7 +244,13 @@ function Game() {
       setLoaded(true);
     });
   }, []);
-  const save: Save = { best, tierStars, tierPalette, survivalBest, starWallet, crowns, shields, owned, equipped, premium: testPremium, clueDay, endlessDay, meta };
+  // The color sets the next rounds start with, read when a round starts. A ref, because the Home
+  // tab's buttons can hold an older copy of these functions (it skips re-rendering while hidden).
+  const colorsRef = useRef({ levelScheme, tierPalette });
+  useEffect(() => {
+    colorsRef.current = { levelScheme, tierPalette };
+  });
+  const save: Save = { best, tierStars, tierPalette, levelScheme, survivalBest, starWallet, crowns, shields, owned, equipped, premium: testPremium, clueDay, endlessDay, meta };
   const saveText = JSON.stringify(save);
   useEffect(() => {
     if (!loaded) return;
@@ -295,41 +323,8 @@ function Game() {
       }
     : meta;
 
-  // ---- Champions' Cup (sample players until the League is online; docs/tournament-plan.md) ----
-  const cupYouName = metaView.profile.name ?? 'You';
-  const cupYou = useMemo(
-    () => ({ name: cupYouName, banner: equipped.banner, title: meta.title, trophies: metaView.trophies.map((t) => ({ place: t.place, week: t.week, cup: t.kind === 'cup' })) }),
-    [cupYouName, equipped.banner, meta.title, metaView.trophies],
-  );
-  const cupNow = useMemo(() => cupView(meta.cup, cupYou), [meta.cup, cupYou]);
-  /** Hall of Fame: your Cup wins and the (sample) champions of the last few Cups, newest first. */
-  const cupChampions = useMemo(() => {
-    const info = cupInfo();
-    const list: { number: number; name: string; you?: boolean }[] = meta.cupWins.map((n) => ({ number: n, name: cupYouName, you: true }));
-    for (let k = info.running ? 1 : 0; k < 4; k++) {
-      const n = info.number - k;
-      if (n <= 0 || meta.cupWins.includes(n)) continue;
-      const champ = cupView(null, cupYou, info.startsAt - k * 14 * 86400000 + 7 * 86400000 + 1000).champion;
-      if (champ) list.push({ number: n, name: champ.name });
-    }
-    return list.sort((a, b) => b.number - a.number);
-  }, [meta.cupWins, cupYou, cupYouName]);
-  // Winning the Cup: 15 crowns, the Cup trophy and a title, once.
-  useEffect(() => {
-    const entry = meta.cup;
-    if (!entry || entry.rewarded || cupNow.yourResult !== 'champion' || cupRewardRef.current === entry.number) return;
-    cupRewardRef.current = entry.number;
-    const title = `Champions' Cup Winner, ${new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
-    setCrowns((c) => c + CUP_CROWNS);
-    setMeta((m) => ({
-      ...m,
-      cup: m.cup ? { ...m.cup, rewarded: true } : m.cup,
-      trophies: [...m.trophies, { id: `cup-${entry.number}-${Date.now()}`, week: entry.number, place: 1, rank: 'Gold Leaf', kind: 'cup' }],
-      titles: m.titles.includes(title) ? m.titles : [...m.titles, title],
-      cupWins: m.cupWins.includes(entry.number) ? m.cupWins : [...m.cupWins, entry.number],
-    }));
-    setNotice({ title: "You won the Champions' Cup!", line: `+${CUP_CROWNS} crowns, the Cup trophy on your shelf and a new title: ${title}.` });
-  }, [meta.cup, cupNow.yourResult]);
+  /** Email confirmed but no name chosen yet: the account isn't finished, so offer "Pick your name". */
+  const needsName = account.connected && !!account.userId && !account.isGuest && !account.displayName;
 
   // ---- Daily allowances (reset at local midnight) ----
   const today = localDay();
@@ -337,11 +332,29 @@ function Game() {
   const cluesLeft = (plusActive ? CLUES_PER_DAY.plus : premium ? CLUES_PER_DAY.premium : CLUES_PER_DAY.free) - (clueDay.day === today ? clueDay.used : 0);
   const endlessRunsLeft = premium ? Infinity : Math.max(0, FREE_ENDLESS_RUNS - (endlessDay.day === today ? endlessDay.runs : 0));
 
-  // ---- League (sample data until the backend exists) ----
-  const week = weekInfo();
-  const leagueRunsLeft = Math.max(0, LEAGUE_RUNS_PER_DAY - (meta.league.runsDay.day === utcDay() ? meta.league.runsDay.used : 0));
-  const leagueBest = meta.league.weekId === week.id ? meta.league.best : { rounds: 0, ms: 0 };
-  const canPlayLeague = premium && metaView.profile.signedIn;
+  // ---- League (docs/league-backend-plan.md): the server keeps the board, the runs and the results ----
+  const league = useLeague(account.connected ? account.userId : null);
+  const leagueRunsLeft = league.board ? Math.max(0, LEAGUE_RUNS_PER_DAY - league.board.runsUsed) : 0;
+  const canPlayLeague = premium && metaView.profile.signedIn && account.connected;
+  // Your rank is kept by the server; this phone's copy (Me tab, history) follows it.
+  const serverRank = league.board?.rank;
+  if (serverRank && serverRank !== meta.league.rank) setMeta((m) => ({ ...m, league: { ...m.league, rank: serverRank } }));
+  // Closed weeks you haven't seen: checked on start, after signing in, and when coming back to the app.
+  const resultsFor = account.connected && account.userId && !account.isGuest ? account.userId : null;
+  useEffect(() => {
+    if (!resultsFor) return;
+    let alive = true;
+    const load = () =>
+      leagueResults().then((list) => {
+        if (alive && list.length) setResultsQueue((q) => (q.length ? q : list));
+      });
+    load();
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && load());
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, [resultsFor]);
   const starsEarned = Object.values(tierStars).reduce((a, b) => a + b, 0) + Object.values(best).reduce((a, b) => a + b, 0);
   FEEDBACK.haptics = meta.settings.haptics;
   SOUND.enabled = meta.settings.sound; // read by playSound()
@@ -373,13 +386,13 @@ function Game() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') return;
       saveRecord(mode, cleared, runMs);
-      finishCup(mode, cleared, runMs);
+      endLeagueRun();
       setEndReason('left');
       setResults(null);
       setPhase('result');
     });
     return () => sub.remove();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveRecord/finishCup read state set before the run
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveRecord reads state set before the run
   }, [run, phase, runMs]);
 
   // Echo shows each tile of the current step for ECHO_MS; everything else uses the level's seconds.
@@ -448,11 +461,29 @@ function Game() {
   }
 
   /** Four-color levels get a random color scheme each time they start (never the same twice in a row). */
-  const lastScheme = useRef<number | undefined>(undefined);
+  /**
+   * A Shape or Twist in its saved color set. Leaving and reopening keeps the same colors, so a hard
+   * set can't be skipped; the set changes only after a finished round (collectLevelStars).
+   */
   function levelInScheme(level: LevelDef) {
-    if (level.palette.length !== 4) return level;
-    lastScheme.current = randomSchemeIndex(lastScheme.current);
-    return levelDef(level, lastScheme.current);
+    return levelDef(level, colorsRef.current.levelScheme[level.id] ?? 0);
+  }
+
+  /**
+   * A Shapes/Twists round adds its stars to the level's collection, up to GAME_GOAL (the wallet gets
+   * the same). After that the level is for fun. The first star opens the next level.
+   */
+  function collectLevelStars(idx: number, s: number) {
+    const id = LEVELS[idx].id;
+    const before = best[id] ?? 0;
+    const add = Math.max(0, Math.min(s, GAME_GOAL - before));
+    // The round is finished: the next round of this level gets a different color set.
+    const count = schemesFor(LEVELS[idx].palette.length).length;
+    setLevelScheme((m) => ({ ...m, [id]: randomSchemeIndex(m[id] ?? 0, Math.random, count) }));
+    setGained(add);
+    setStarWallet((w) => w + add);
+    setBest((b) => ({ ...b, [id]: before + add }));
+    setJustOpenedLevel(before === 0 && add > 0 && idx < LEVELS.length - 1 && !unlockAll ? idx + 1 : null);
   }
 
   const startLevel = (idx: number) =>
@@ -483,72 +514,108 @@ function Game() {
   };
 
   function saveRecord(mode: EndlessMode, rounds: number, ms: number) {
-    if (mode === 'cup' || mode === 'cupFinal') return; // a Cup run counts once, when it ends (finishCup)
-    if (mode === 'league') {
-      // League: your best run of this week counts.
-      setMeta((m) => (betterRun({ rounds, ms }, m.league.best) ? { ...m, league: { ...m.league, best: { rounds, ms } } } : m));
-      return;
-    }
+    // League Runs are recorded by the server (docs/league-backend-plan.md); Cup runs aren't open yet.
+    if (mode === 'league' || mode === 'cup' || mode === 'cupFinal') return;
     setSurvivalBest((b) => (betterRun({ rounds, ms }, b[mode]) ? { ...b, [mode]: { rounds, ms } } : b));
   }
 
-  /** A Champions' Cup run ended: it's your one run for that round (only the first one counts). */
-  function finishCup(mode: EndlessMode, rounds: number, ms: number) {
-    if (mode !== 'cup' && mode !== 'cupFinal') return;
-    setMeta((m) => (m.cup && !m.cup.runs[cupRound] ? { ...m, cup: { ...m.cup, runs: { ...m.cup.runs, [cupRound]: { rounds, ms } } } } : m));
+  /** The League Run ended on this phone (left the app, went home): tell the server, rounds cleared still count. */
+  function endLeagueRun() {
+    const attempt = leagueAttempt.current;
+    if (!attempt) return;
+    leagueAttempt.current = null;
+    leagueAbandon(attempt).then(() => league.refresh());
   }
 
-  /** Play your run in a Cup round (one per round, Premium only, no daily limit). */
-  function startCupRun(round: CupRound) {
-    if (!premium || !meta.cup || meta.cup.runs[round]) return;
-    setCupRound(round);
-    startSurvival(cupMode(round), 1);
+  /** Start a League Run: the server checks Premium and the 3 runs a day, and hands out the first board. */
+  async function startLeagueRun() {
+    if (!canPlayLeague || leagueRunsLeft <= 0 || leagueBusy) return;
+    setLeagueBusy(true);
+    try {
+      const s = await leagueStart();
+      leagueAttempt.current = s.attempt;
+      setRunMs(0);
+      setEndReason(null);
+      setLeagueCheck(null);
+      startRound(s.def, { kind: 'survival', mode: 'league', round: 1 }, s.round);
+    } catch (e) {
+      setNotice({ title: 'League Run', line: (e as Error).message });
+    } finally {
+      setLeagueBusy(false);
+      league.refresh();
+    }
   }
 
-  /** Start a League Run: uses one of today's 3 runs (counted at start), resets stats on a new week. */
-  function startLeagueRun() {
-    if (!canPlayLeague || leagueRunsLeft <= 0) return;
-    const day = utcDay();
-    setMeta((m) => ({
-      ...m,
-      league: {
-        ...m.league,
-        weekId: week.id,
-        best: m.league.weekId === week.id ? m.league.best : { rounds: 0, ms: 0 },
-        runsDay: { day, used: (m.league.runsDay.day === day ? m.league.runsDay.used : 0) + 1 },
-      },
-    }));
-    startSurvival('league', 1);
+  /** The next board of the League Run, from the server (it notes when it was shown). */
+  async function nextLeagueRound(n: number) {
+    const attempt = leagueAttempt.current;
+    if (!attempt || leagueBusy) return;
+    setLeagueBusy(true);
+    try {
+      const r = await leagueRound(attempt, n);
+      setEndReason(null);
+      setLeagueCheck(null);
+      startRound(r.def, { kind: 'survival', mode: 'league', round: n }, r.round);
+    } catch (e) {
+      leagueAttempt.current = null;
+      setNotice({ title: 'League Run', line: (e as Error).message });
+    } finally {
+      setLeagueBusy(false);
+    }
   }
 
-  /** Your place in this week's (sample) division, given a score. */
-  function placeWith(score: RunRecord) {
-    const div = sampleDivision(week.id, meta.league.rank, { name: metaView.profile.name ?? 'You', title: meta.title, best: score, trophies: [], weeks: 0 });
-    return { place: div.findIndex((d) => d.you) + 1, size: div.length, div };
+  /** Check a League round on the server. The board shows the phone's verdict at once; the server's wins. */
+  function submitLeagueRound(n: number, roundTurns: number[], roundMs: number) {
+    const attempt = leagueAttempt.current;
+    if (!attempt) {
+      setLeagueCheck({ ok: false, message: 'This run has ended.' });
+      setEndReason('offline');
+      return;
+    }
+    leagueSubmit(attempt, n, roundTurns, roundMs)
+      .then((r) => {
+        setResults(r.results);
+        setRunMs(r.totalMs);
+        if (!r.correct) {
+          leagueAttempt.current = null;
+          setEndReason(r.rejected ? 'rejected' : 'wrong');
+        }
+        setLeagueCheck({ ok: true, r });
+        league.refresh();
+      })
+      .catch((e) => {
+        leagueAttempt.current = null;
+        setLeagueCheck({ ok: false, message: (e as Error).message });
+        setEndReason('offline');
+        league.refresh();
+      });
   }
 
-  /** Testing: close the League week now and show the results ceremony (server job later). */
-  function endWeekNow() {
-    const rank = meta.league.rank;
-    const r = RANKS.indexOf(rank);
-    const played = leagueBest.rounds > 0;
-    const { place, size, div } = played ? placeWith(leagueBest) : { place: 30, size: 30, div: sampleDivision(week.id, rank, null) };
-    const outcome: HistoryEntry['outcome'] = place <= 5 && r < RANKS.length - 1 ? 'up' : place > size - 5 && r > 0 ? 'down' : 'stay';
-    const crownsWon = place === 1 ? 15 : place === 2 ? 10 : place === 3 ? 5 : 0;
-    const newRank = RANKS[r + (outcome === 'up' ? 1 : outcome === 'down' ? -1 : 0)];
-    const entry: HistoryEntry = { week: week.number, rank, place, size, outcome, crowns: crownsWon };
-    const trophy = place <= 3 ? { id: `w${week.number}-${Date.now()}`, week: week.number, place: place as 1 | 2 | 3, rank, kind: 'weekly' as const } : null;
-    const title = place === 1 ? `Week ${week.number} Champion` : null;
-    setCrowns((c) => c + crownsWon);
-    if (place === 1) giveGoldBurst();
-    setMeta((m) => ({
-      ...m,
-      league: { ...m.league, rank: newRank, weekId: '', best: { rounds: 0, ms: 0 } },
-      trophies: trophy ? [...m.trophies, trophy] : m.trophies,
-      titles: title && !m.titles.includes(title) ? [...m.titles, title] : m.titles,
-      history: [...m.history, entry],
-    }));
-    setWeekResult({ entry, newRank, trophy, title, top3: div.slice(0, 3).map((d) => ({ name: d.name, you: d.you })) });
+  /** A closed League week (or season) was shown: keep its trophy, title and history on this phone. */
+  function closeResult() {
+    const r = resultsQueue[0];
+    if (!r) return;
+    if (r.kind === 'week') {
+      const w = weekResultOf(r);
+      if (r.place === 1 && r.trophy) giveGoldBurst();
+      setMeta((m) => ({
+        ...m,
+        league: { ...m.league, rank: r.rankAfter },
+        trophies: w.trophy && !m.trophies.some((t) => t.id === w.trophy!.id) ? [...m.trophies, w.trophy] : m.trophies,
+        titles: r.title && !m.titles.includes(r.title) ? [...m.titles, r.title] : m.titles,
+        history: m.history.some((h) => h.week === r.week) ? m.history : [...m.history, w.entry],
+      }));
+    } else {
+      const id = `league-s${r.season}`;
+      setMeta((m) => ({
+        ...m,
+        league: { ...m.league, rank: r.rankAfter },
+        trophies: m.trophies.some((t) => t.id === id) ? m.trophies : [...m.trophies, { id, week: r.week, place: 1, rank: r.rankBefore, kind: 'monthly' }],
+      }));
+    }
+    markResultsSeen([r.id]);
+    setResultsQueue((q) => q.slice(1));
+    league.refresh();
   }
 
   /** Restore purchases: ask the server again (RevenueCat will also re-check the store later). */
@@ -577,6 +644,7 @@ function Game() {
     setBest(e.best);
     setTierStars(e.tierStars);
     setTierPalette(e.tierPalette);
+    setLevelScheme(e.levelScheme);
     setSurvivalBest(e.survivalBest);
     setStarWallet(e.starWallet);
     setCrowns(e.crowns);
@@ -591,7 +659,7 @@ function Game() {
     setTab('play');
     setPhase('home');
   }
-  const startTier = (size: Size) => startRound(tierDef(tierOf(size), tierPalette[size]), { kind: 'tier', size });
+  const startTier = (size: Size) => startRound(tierDef(tierOf(size), colorsRef.current.tierPalette[size]), { kind: 'tier', size });
 
   /** Daily puzzle: the server hands out today's board (and starts its clock). */
   async function startDaily() {
@@ -658,8 +726,7 @@ function Game() {
       if (outcome !== 'next') {
         const s = echoStars(ok ? echoStep : echoStep - 1, count);
         setStars(s);
-        setStarWallet((w) => w + Math.max(0, s - (best[round.def.id] ?? 0)));
-        setBest((b) => ({ ...b, [round.def.id]: Math.max(b[round.def.id] ?? 0, s) }));
+        collectLevelStars(run.idx, s);
       }
       setPhase('result');
       return;
@@ -686,9 +753,7 @@ function Game() {
             )
           : scoreStars(round.def, correct, time, cluesUsedGame);
       setStars(s);
-      // A level adds to the wallet only when it beats your best, so replays can't farm stars.
-      setStarWallet((w) => w + Math.max(0, s - (best[round.def.id] ?? 0)));
-      setBest((b) => ({ ...b, [round.def.id]: Math.max(b[round.def.id] ?? 0, s) }));
+      collectLevelStars(run.idx, s);
     } else if (run.kind === 'daily') {
       // Shown now; the server checks the board, keeps the score and updates the streak.
       setStars(scoreStars(round.def, correct, time, 0));
@@ -703,24 +768,32 @@ function Game() {
       const s = scoreStars(round.def, correct, time, cluesUsedGame);
       const tier = tierOf(run.size);
       const before = tierStars[run.size];
-      const after = before + s;
+      // Classic boards are collections too: stars count up to the goal, then it's for fun.
+      const add = Math.max(0, Math.min(s, tier.goal - before));
+      const after = before + add;
       setStars(s);
+      setGained(add);
       setTierStars((t) => ({ ...t, [run.size]: after }));
-      setStarWallet((w) => w + s); // classic boards are collections: every game's stars count
-      // Passing switches the color set for the next game on this board.
-      if (s > 0) setTierPalette((p) => ({ ...p, [run.size]: (p[run.size] + 1) % PALETTES.length }));
+      setStarWallet((w) => w + add);
+      // Every round moves on to the next color set for this board.
+      setTierPalette((p) => ({ ...p, [run.size]: (p[run.size] + 1) % PALETTES.length }));
       const next = TIERS[TIERS.indexOf(tier) + 1];
       setJustOpened(next && before < tier.goal && after >= tier.goal ? next.size : null);
     } else {
       // Endless: a round's rebuild time is added only when the round is cleared.
       const roundMs = Date.now() - playStart;
-      if (correct === res.length) {
+      if (run.mode === 'league') {
+        // Shown now (same board as the server's); the server's check and time are what count.
+        setLeagueCheck(null);
+        if (correct !== res.length) setEndReason('wrong');
+        else setRunMs(runMs + roundMs);
+        submitLeagueRound(run.round, turns, roundMs);
+      } else if (correct === res.length) {
         const sum = runMs + roundMs;
         setRunMs(sum);
         saveRecord(run.mode, run.round, sum);
       } else {
         saveRecord(run.mode, run.round - 1, runMs);
-        finishCup(run.mode, run.round - 1, runMs);
         setEndReason('wrong');
       }
     }
@@ -766,14 +839,11 @@ function Game() {
   }
 
   function goHome() {
-    if (run.kind === 'survival' && phase !== 'result') {
-      saveRecord(run.mode, run.round - 1, runMs);
-      finishCup(run.mode, run.round - 1, runMs);
-    }
-    // League Runs go back to the League board, Cup runs to the bracket; everything else to the tab you came from.
-    if (run.kind === 'survival' && run.mode === 'league') setTab('league');
-    if (run.kind === 'survival' && isCup(run.mode)) {
-      setCupFocus((n) => n + 1);
+    if (run.kind === 'survival' && phase !== 'result') saveRecord(run.mode, run.round - 1, runMs);
+    // League Runs go back to the League board (leaving ends the run on the server); everything else
+    // to the tab you came from.
+    if (run.kind === 'survival' && run.mode === 'league') {
+      endLeagueRun();
       setTab('league');
     }
     setPhase('home');
@@ -781,25 +851,16 @@ function Game() {
 
   if (!fontsLoaded || !loaded) return <View style={[styles.root, { backgroundColor: WOOD.birch }]} />;
 
-  /** League Run result: this week's best and your place in the division. */
+  /** League Run result: the server's verdict, your best this week and your place. */
   function leagueLine() {
-    const sum = { rounds: run.kind === 'survival' ? run.round - 1 : 0, ms: runMs };
-    const bestNow = betterRun(sum, leagueBest) ? sum : leagueBest;
-    if (!bestNow.rounds) return 'Clear at least one round to get on the board.';
-    const { place, size } = placeWith(bestNow);
-    return `Your best this week: round ${bestNow.rounds} in ${formatTime(bestNow.ms)}, place ${place} of ${size}.`;
-  }
-
-  /** Cup run result: how your run compares with your opponent's. */
-  function cupLine() {
-    const m = cupNow.matches.find((x) => x.round === cupRound && (x.a?.you || x.b?.you));
-    if (!m) return '';
-    const opp = m.a?.you ? m.b : m.a;
-    const oppRun = m.a?.you ? m.rb : m.ra;
-    const name = opp?.name ?? 'your opponent';
-    if (m.status !== 'done' || !oppRun) return `${ROUND_NAMES[cupRound]}: ${name} hasn't played yet.`;
-    const theirs = `${oppRun.rounds} ${oppRun.rounds === 1 ? 'board' : 'boards'} in ${formatTime(oppRun.ms)}`;
-    return m.winner?.you ? `You beat ${name} (${theirs}).` : `${name} won with ${theirs}.`;
+    if (!leagueCheck) return 'Checking with the server…';
+    if (!leagueCheck.ok) return `${leagueCheck.message} The rounds you cleared still count.`;
+    if (leagueCheck.r.rejected) return "That round was faster than anyone can play, so it wasn't counted and the run ended.";
+    const best = leagueCheck.r.best;
+    if (!best.rounds) return 'Clear at least one round to get on the board.';
+    const members = league.board?.members ?? [];
+    const place = members.findIndex((m) => m.you) + 1;
+    return `Your best this week: round ${best.rounds} in ${formatTime(best.ms)}${place ? `, place ${place} of ${members.length}` : ''}.`;
   }
 
   // ---- Screens ----
@@ -847,6 +908,9 @@ function Game() {
             endlessRunsLeft={endlessRunsLeft}
             trophies={meta.trophies}
             onOpenTrophies={() => showTab('me')}
+            signedIn={metaView.profile.signedIn}
+            needsName={needsName}
+            onSignIn={() => setSignInOpen(true)}
             daily={
               <DailyCard
                 connected={account.connected}
@@ -865,15 +929,14 @@ function Game() {
           <League
             meta={metaView}
             premium={premium}
+            connected={account.connected}
+            league={league}
             runsLeft={leagueRunsLeft}
+            busy={leagueBusy}
             onStartRun={startLeagueRun}
             onOpenPaywall={() => setPaywallOpen(true)}
             onOpenSignIn={() => setSignInOpen(true)}
             onIntroSeen={() => setMeta((m) => ({ ...m, league: { ...m.league, seenIntro: true } }))}
-            cup={cupNow}
-            cupChampions={cupChampions}
-            onPlayCup={startCupRun}
-            cupFocus={cupFocus}
           />
           </TabPane>
         )}
@@ -940,15 +1003,11 @@ function Game() {
               onTogglePremium: () => setPremium((v) => !v),
               onAddCrowns: () => setCrowns((c) => c + 50),
               onAddStars: () => setStarWallet((w) => w + 100),
-              onWeeklyResults: endWeekNow,
-              inCup: !!meta.cup,
-              onJoinCup: (seed) => {
-                setMeta((m) => ({ ...m, cup: { number: cupInfo().number, seed, runs: {}, test: true } }));
-                if (!premium) setNotice({ title: "Champions' Cup", line: 'You joined the test Cup. Playing your runs needs Premium (turn it on just above).' });
+              // Like a fresh install: sign out first (a new guest), then wipe this phone's save.
+              onResetAll: async () => {
+                if (account.connected) await account.signOut();
+                resetAll();
               },
-              onLeaveCup: () => setMeta((m) => ({ ...m, cup: null })),
-              onNextRank: () => setMeta((m) => ({ ...m, league: { ...m.league, rank: RANKS[(RANKS.indexOf(m.league.rank) + 1) % RANKS.length], rankSetAt: Date.now() } })),
-              onResetAll: () => resetAll(),
               onStoreEvent: account.connected
                 ? (product, type, refund) =>
                     account.testPurchase(product, type, refund).catch((e) => setNotice({ title: 'Test event failed', line: String(e.message ?? e) }))
@@ -998,7 +1057,7 @@ function Game() {
                       ? `${def.tag}, ${Math.min(tierStars[run.size], tierOf(run.size).goal)} of ${tierOf(run.size).goal} stars`
                       : run.kind === 'daily'
                         ? `${def.tag}, one try today`
-                        : `Level ${run.idx + 1} of ${LEVELS.length}`}
+                        : `${def.scheme ? `${def.scheme} colors, ` : ''}${Math.min(best[def.id] ?? 0, GAME_GOAL)} of ${GAME_GOAL} stars`}
                 </Text>
               </View>
               <View style={{ width: 40 }} />
@@ -1117,6 +1176,7 @@ function Game() {
                     seconds={playTime}
                     hintsUsed={hintsUsed}
                     collected={tierStars[run.size]}
+                    gained={gained}
                     nextColors={PALETTES[tierPalette[run.size]].name}
                     opened={justOpened}
                     parSeconds={def.parSeconds}
@@ -1130,40 +1190,43 @@ function Game() {
                   ) : (
                     <>
                       <Stars count={stars} size={40} />
-                      <Text style={[type.display, styles.resultTitle]}>{echoOutcome === 'done' ? 'Perfect echo' : stars > 0 ? 'Level passed' : 'Not quite'}</Text>
+                      <Text style={[type.display, styles.resultTitle]}>{echoOutcome === 'done' ? 'Perfect echo' : stars > 0 ? 'Nice one' : 'Not quite'}</Text>
                       <Text style={[type.body, styles.resultLine]}>
                         {echoOutcome === 'done'
                           ? `All ${total} tiles in a row.`
-                          : `You repeated ${echoStep - 1} of ${total} tiles.${stars === 0 ? ` Reach ${Math.ceil(total / 2)} to pass.` : ''}${stars > 0 && stars < 3 ? ` All ${total} for three stars.` : ''}`}
+                          : `You repeated ${echoStep - 1} of ${total} tiles.${stars === 0 ? ` Reach ${Math.ceil(total / 2)} to earn stars.` : ''}${stars > 0 && stars < 3 ? ` All ${total} for three stars.` : ''}`}
                       </Text>
+                      <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} />
                     </>
                   )
                 ) : run.kind === 'level' && def.kind === 'spot' ? (
                   <>
                     <Stars count={stars} size={40} />
                     <Text style={[type.display, styles.resultTitle]}>
-                      {stars === 0 ? 'Not quite' : stars === 3 ? 'Sharp eyes' : 'Level passed'}
+                      {stars === 0 ? 'Not quite' : stars === 3 ? 'Sharp eyes' : 'Nice one'}
                     </Text>
                     <Text style={[type.body, styles.resultLine]}>
                       {`You found ${round.changed.filter((i) => marked.includes(i)).length} of ${round.changed.length} changed ${round.changed.length === 1 ? 'tile' : 'tiles'}`}
                       {marked.some((i) => !round.changed.includes(i)) ? ` and marked ${marked.filter((i) => !round.changed.includes(i)).length} that didn't change` : ''}
                       {` in ${playTime} ${playTime === 1 ? 'second' : 'seconds'}.`}
-                      {stars === 0 ? ' Find every change with at most one slip to pass.' : ''}
+                      {stars === 0 ? ' Find every change with at most one slip to earn stars.' : ''}
                       {stars > 0 && stars < 3 ? ` For three stars: all right, under ${def.parSeconds} seconds.` : ''}
                     </Text>
+                    <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} />
                   </>
                 ) : run.kind === 'level' ? (
                   <>
                     <Stars count={stars} size={40} />
                     <Text style={[type.display, styles.resultTitle]}>
-                      {stars === 0 ? 'Not quite' : stars === 3 ? 'Perfect' : 'Level passed'}
+                      {stars === 0 ? 'Not quite' : stars === 3 ? 'Perfect' : 'Nice one'}
                     </Text>
                     <Text style={[type.body, styles.resultLine]}>
                       {correctCount} of {total} tiles right in {playTime} {playTime === 1 ? 'second' : 'seconds'}
                       {hintsUsed > 0 ? `, ${hintsUsed} ${hintsUsed === 1 ? 'hint' : 'hints'} used` : ''}.
-                      {stars === 0 ? ' Get 3 out of 4 right to pass.' : ''}
+                      {stars === 0 ? ' Get 3 out of 4 right to earn stars.' : ''}
                       {stars > 0 && stars < 3 ? ` For three stars: all right, no hints, under ${def.parSeconds} seconds.` : ''}
                     </Text>
+                    <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} />
                   </>
                 ) : (
                   <>
@@ -1174,7 +1237,7 @@ function Game() {
                     <Text style={[type.body, styles.resultLine]}>
                       {!endReason
                         ? `Total time so far. Next: a ${boardText(survivalDef(run.round + 1, run.mode))}, ${survivalDef(run.round + 1, run.mode).seconds} seconds to look.`
-                        : `${endReason === 'left' ? 'You left the app, so the run ended. ' : ''}You cleared ${run.round - 1} ${run.round - 1 === 1 ? 'round' : 'rounds'} in that time. ${run.mode === 'league' ? leagueLine() : isCup(run.mode) ? cupLine() : `Best: ${recordText(survivalBest[run.mode])}.`}`}
+                        : `${endReason === 'left' ? 'You left the app, so the run ended. ' : ''}You cleared ${run.round - 1} ${run.round - 1 === 1 ? 'round' : 'rounds'} in that time. ${run.mode === 'league' ? leagueLine() : `Best: ${recordText(survivalBest[run.mode])}.`}`}
                     </Text>
                   </>
                 )}
@@ -1216,38 +1279,48 @@ function Game() {
                 )}
 
                 <View style={[styles.actionRow, { width: boardSize + 30 }]}>
-                  <Block paint="wood" label={run.kind === 'survival' && run.mode === 'league' ? 'Board' : run.kind === 'survival' && isCup(run.mode) ? 'Bracket' : 'Home'} onPress={goHome} />
+                  {/* Classic, Shapes and Twists go on round after round; the back arrow leaves. */}
+                  {(run.kind === 'daily' || run.kind === 'survival') && (
+                    <Block paint="wood" label={run.kind === 'survival' && run.mode === 'league' ? 'Board' : 'Home'} onPress={goHome} />
+                  )}
                   {run.kind === 'daily' ? (
                     <Block paint="red" label="Play 3 by 3" onPress={() => startTier(3)} style={{ flex: 1 }} />
                   ) : run.kind === 'tier' ? (
                     justOpened ? (
                       <>
-                        <Block paint="wood" label="Again" onPress={() => startTier(run.size)} />
+                        <Block paint="wood" label="Next round" onPress={() => startTier(run.size)} style={{ flex: 1 }} />
                         <Block paint="red" label={`Play ${tierOf(justOpened).title}`} onPress={() => startTier(justOpened)} style={{ flex: 1 }} />
                       </>
                     ) : (
-                      <Block paint="red" label="Play again" onPress={() => startTier(run.size)} style={{ flex: 1 }} />
+                      <Block paint="red" label="Next round" onPress={() => startTier(run.size)} style={{ flex: 1 }} />
                     )
                   ) : run.kind === 'level' && def.kind === 'echo' && echoOutcome === 'next' ? (
                     <Block paint="red" label="Next step" onPress={() => startEcho(run.idx, echoStep + 1, round)} style={{ flex: 1 }} />
                   ) : run.kind === 'level' ? (
-                    stars > 0 && run.idx < LEVELS.length - 1 ? (
+                    justOpenedLevel !== null ? (
                       <>
-                        <Block paint="wood" label="Retry" onPress={() => startLevel(run.idx)} />
-                        <Block paint="red" label="Next level" onPress={() => startLevel(run.idx + 1)} style={{ flex: 1 }} />
+                        <Block paint="wood" label="Next round" onPress={() => startLevel(run.idx)} style={{ flex: 1 }} />
+                        <Block paint="red" label={`Play ${LEVELS[justOpenedLevel].title}`} onPress={() => startLevel(justOpenedLevel)} style={{ flex: 1 }} />
                       </>
                     ) : (
-                      <Block paint="red" label="Try again" onPress={() => startLevel(run.idx)} style={{ flex: 1 }} />
+                      <Block paint="red" label="Next round" onPress={() => startLevel(run.idx)} style={{ flex: 1 }} />
                     )
+                  ) : !endReason && run.mode === 'league' ? (
+                    // The next board comes from the server, once it has checked this one.
+                    <Block
+                      paint="red"
+                      label={!leagueCheck ? 'Checking…' : leagueBusy ? 'Loading…' : 'Next round'}
+                      disabled={!leagueCheck || leagueBusy}
+                      onPress={() => nextLeagueRound(run.round + 1)}
+                      style={{ flex: 1 }}
+                    />
                   ) : !endReason ? (
                     <Block paint="red" label="Next round" onPress={() => startSurvival(run.mode, run.round + 1)} style={{ flex: 1 }} />
-                  ) : isCup(run.mode) ? (
-                    <Block paint="red" label="Back to the Cup" onPress={goHome} style={{ flex: 1 }} />
                   ) : run.mode === 'league' ? (
                     <Block
                       paint="red"
-                      label={leagueRunsLeft > 0 ? `Run again (${leagueRunsLeft} left today)` : 'No runs left today'}
-                      disabled={leagueRunsLeft <= 0}
+                      label={leagueBusy ? 'Starting…' : leagueRunsLeft > 0 ? `Run again (${leagueRunsLeft} left today)` : 'No runs left today'}
+                      disabled={leagueRunsLeft <= 0 || leagueBusy || !leagueCheck}
                       onPress={startLeagueRun}
                       style={{ flex: 1 }}
                     />
@@ -1286,26 +1359,59 @@ function Game() {
         onRestore={restorePurchases}
       />
       <SignIn
+        key={needsName ? 'finish' : 'start'}
+        finishOnly={needsName}
+        finishEmail={account.email}
+        onStartOver={async () => {
+          // A different email: leave this half-made account (a new guest takes its place).
+          await account.signOut();
+          resetAll(true);
+        }}
         visible={signInOpen}
         onClose={() => setSignInOpen(false)}
         backend={account.connected ? account : undefined}
         onComplete={(r) => {
           if (!account.connected) setMeta((m) => ({ ...m, profile: { ...m.profile, signedIn: true, provider: r.provider, name: r.name, birthYear: r.birthYear } }));
+          setPhase('home');
+          showTab('me');
+          // Say so, so signing in never looks like nothing happened. (An existing account comes
+          // back with no name here; the account loads it.) Wait for the sign-in sheet to finish
+          // closing first: phones won't open a new pop-up while another is still closing.
+          setTimeout(
+            () =>
+              setNotice(
+                r.name
+                  ? { title: "You're signed in", line: `Welcome, ${r.name}! Your stars, items and League place are now saved to your account.` }
+                  : { title: 'Welcome back!', line: "You're signed in. Your progress from this account is loading now." },
+              ),
+            450,
+          );
         }}
       />
-      <Sheet visible={!!notice} onClose={() => setNotice(null)} title={notice?.title ?? ''}>
+      <Sheet compact visible={!!notice} onClose={() => setNotice(null)} title={notice?.title ?? ''}>
         <Text style={[type.body, { fontSize: 16, lineHeight: 22, marginTop: 4 }]}>{notice?.line}</Text>
         <Block paint="red" label="OK" onPress={() => setNotice(null)} style={{ marginTop: 14 }} />
       </Sheet>
       <WeeklyResults
-        result={weekResult}
+        result={resultsQueue[0]?.kind === 'week' ? weekResultOf(resultsQueue[0]) : null}
         onWearTitle={(t) => setMeta((m) => ({ ...m, title: t }))}
         onClose={() => {
-          setWeekResult(null);
+          closeResult();
           setTab('league');
           setPhase('home');
         }}
       />
+      {/* The end of a season (every 4 weeks): the monthly trophy and the rank drop. */}
+      <Sheet visible={resultsQueue[0]?.kind === 'season'} onClose={closeResult} title={`Season ${resultsQueue[0]?.season ?? ''} is over`}>
+        {resultsQueue[0]?.kind === 'season' && (
+          <View style={{ gap: 10, marginTop: 6 }}>
+            <Text style={[type.body, { fontSize: 15, lineHeight: 22 }]}>
+              {`Your monthly trophy is in ${resultsQueue[0].rankBefore}, the best rank you reached. A new season starts: everyone moves down one rank, so you're in ${resultsQueue[0].rankAfter} now. Climb again!`}
+            </Text>
+            <Block paint="red" label="See the new season" onPress={closeResult} />
+          </View>
+        )}
+      </Sheet>
       <Tutorial visible={!meta.tutorialDone} onDone={() => setMeta((m) => ({ ...m, tutorialDone: true }))} />
     </View>
   );
@@ -1320,12 +1426,12 @@ function TierResult(p: {
   seconds: number;
   hintsUsed: number;
   collected: number;
+  gained: number;
   nextColors: string;
   opened: Size | null;
   parSeconds: number;
 }) {
   const tier = tierOf(p.size);
-  const shown = Math.min(p.collected, tier.goal);
   return (
     <>
       <Stars count={p.stars} size={40} />
@@ -1338,21 +1444,42 @@ function TierResult(p: {
         {p.stars === 0 ? ' Get 3 out of 4 right to earn stars.' : ''}
         {p.stars > 0 && p.stars < 3 ? ` For three stars: all right, no hints, under ${p.parSeconds} seconds.` : ''}
       </Text>
-      <View style={styles.progress}>
-        <View style={styles.progressHead}>
-          <Text style={[type.bold, { fontSize: 15 }]}>
-            {tier.title}: {shown} of {tier.goal} stars
-          </Text>
-          {p.stars > 0 && <Text style={[type.display, { fontSize: 15, color: PAINT.green.side }]}>+{p.stars}</Text>}
-        </View>
-        <Groove value={shown / tier.goal} />
-        {p.opened ? (
-          <Text style={[type.display, styles.opened]}>{tierOf(p.opened).title} is open!</Text>
-        ) : p.stars > 0 ? (
-          <Text style={[type.body, { fontSize: 13, marginTop: 6 }]}>Next game uses {p.nextColors} colors.</Text>
-        ) : null}
-      </View>
+      <GameProgress
+        title={tier.title}
+        goal={tier.goal}
+        collected={p.collected}
+        gained={p.gained}
+        opened={p.opened ? tierOf(p.opened).title : null}
+        nextColors={p.nextColors}
+      />
     </>
+  );
+}
+
+/** A game's star collection after a round: "Flower: 23 of 50 stars", what opened, or "for fun". */
+function GameProgress(p: { title: string; collected: number; gained: number; opened: string | null; nextColors: string | null; goal?: number }) {
+  const goal = p.goal ?? GAME_GOAL;
+  const shown = Math.min(p.collected, goal);
+  const full = shown >= goal;
+  return (
+    <View style={styles.progress}>
+      <View style={styles.progressHead}>
+        <Text style={[type.bold, { fontSize: 15 }]}>
+          {p.title}: {shown} of {goal} stars
+        </Text>
+        {p.gained > 0 && <Text style={[type.display, { fontSize: 15, color: PAINT.green.side }]}>+{p.gained}</Text>}
+      </View>
+      <Groove value={shown / goal} />
+      {p.opened ? (
+        <Text style={[type.display, styles.opened]}>{p.opened} is open!</Text>
+      ) : full ? (
+        <Text style={[type.body, { fontSize: 13, marginTop: 6 }]}>
+          {p.gained > 0 ? 'All stars collected! From now on, play just for fun.' : 'All stars collected. Playing for fun.'}
+        </Text>
+      ) : p.nextColors ? (
+        <Text style={[type.body, { fontSize: 13, marginTop: 6 }]}>Next round uses {p.nextColors} colors.</Text>
+      ) : null}
+    </View>
   );
 }
 

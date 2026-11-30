@@ -1,5 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
-import { byScore, sampleDivision, weekInfo } from '../leagueData';
+import { byScore, leagueRoundDef, weekInfo, zoneSizes } from '../leagueRules';
+import { survivalDef } from '../levels';
+import { suggestName } from '../names';
 import { nameProblem } from '../SignIn';
 
 describe('League week', () => {
@@ -8,6 +10,13 @@ describe('League week', () => {
     const sun = weekInfo(Date.UTC(2026, 10, 29, 0, 0, 0)); // Sunday
     expect(sun.number).toBe(sat.number + 1);
     expect(new Date(sun.startsAt).getUTCDay()).toBe(0);
+    expect(sun.id).toBe(`W${sun.number}`);
+  });
+
+  test('a season is 4 weeks', () => {
+    expect(weekInfo(Date.UTC(2026, 0, 4)).season).toBe(1); // week 1
+    expect(weekInfo(Date.UTC(2026, 0, 25)).season).toBe(1); // week 4
+    expect(weekInfo(Date.UTC(2026, 1, 1)).season).toBe(2); // week 5
   });
 
   test('standings: more rounds first, then the faster time', () => {
@@ -23,13 +32,25 @@ describe('League week', () => {
     ]);
   });
 
-  test('a sample division has 30 players with you in it, and stays the same for the week', () => {
-    const you = { name: 'Maple Fox', title: null, best: { rounds: 6, ms: 30000 }, trophies: [], weeks: 2 };
-    const a = sampleDivision('2026-W48', 'Oak', you);
-    const b = sampleDivision('2026-W48', 'Oak', you);
-    expect(a).toHaveLength(30);
-    expect(a.filter((p) => p.you)).toHaveLength(1);
-    expect(a.map((p) => p.name)).toEqual(b.map((p) => p.name));
+  test.each([
+    [30, 5, 5],
+    [12, 2, 2],
+    [6, 1, 1],
+    [3, 1, 0],
+    [1, 1, 0],
+    [0, 0, 0],
+  ])('a division of %i: %i move up, %i move down (the same rule as the server)', (size, up, down) => {
+    expect(zoneSizes(size)).toEqual({ up, down });
+  });
+
+  test('League Runs use the Survival boards', () => {
+    for (const n of [1, 4, 10, 15]) {
+      const a = leagueRoundDef(n);
+      const b = survivalDef(n, 'league');
+      expect(a.rows).toEqual(b.rows);
+      expect(a.seconds).toBe(b.seconds);
+      expect(a.hints).toBe(0);
+    }
   });
 });
 
@@ -47,5 +68,9 @@ describe('display names', () => {
   test('good names pass', () => {
     expect(nameProblem('Maple Fox')).toBeNull();
     expect(nameProblem('OakSpin42')).toBeNull();
+  });
+
+  test('suggested names follow the rules', () => {
+    for (let seed = 1; seed < 50; seed++) expect(nameProblem(suggestName(seed))).toBeNull();
   });
 });

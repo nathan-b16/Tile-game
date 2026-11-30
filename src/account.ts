@@ -89,6 +89,8 @@ const ENT_COLUMNS = 'premium,premium_lifetime,plus_active,plus_expires_at,plus_w
  */
 export function useAccount(onGift: (gifts: Gift[]) => void) {
   const [state, setState] = useState<AccountState>(OFFLINE);
+  /** Signing in to an existing account from a guest: the guest's one-time merge token. */
+  const mergeToken = useRef<string | null>(null);
   const giftRef = useRef(onGift);
   useEffect(() => {
     giftRef.current = onGift;
@@ -129,10 +131,16 @@ export function useAccount(onGift: (gifts: Gift[]) => void) {
     [claimGifts],
   );
 
+  /**
+   * Reload the account from the server. The session stored on the phone can be out of date
+   * (e.g. still "guest" after the email was confirmed), so ask the server for a fresh one.
+   */
   const refresh = useCallback(async () => {
-    if (!supabase) return;
-    const { data } = await supabase.auth.getSession();
-    if (data.session) await loadAll(data.session);
+    if (!supabase) return null;
+    const { data: fresh } = await supabase.auth.refreshSession();
+    const session = fresh.session ?? (await supabase.auth.getSession()).data.session;
+    if (session) await loadAll(session);
+    return session;
   }, [loadAll]);
 
   // Session: reuse the saved one, or create a guest account silently on first launch.
@@ -197,7 +205,12 @@ export function useAccount(onGift: (gifts: Gift[]) => void) {
       if (!error) return 'upgrade';
       if (error.code !== 'email_exists') throw new Error(errorText(error));
     }
-    // The email already has an account: sign in to it (this phone's progress is merged in).
+    // The email already has an account: sign in to it. While still the guest, get a one-time
+    // token so the guest's server data (purchases, Daily results, streak) can follow afterwards.
+    if (data.user?.is_anonymous) {
+      const { data: token } = await supabase.rpc('start_guest_merge');
+      mergeToken.current = (token as string | null) ?? null;
+    }
     const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
     if (error) throw new Error(errorText(error));
     return 'signin';
@@ -208,9 +221,28 @@ export function useAccount(onGift: (gifts: Gift[]) => void) {
     if (!supabase) throw new Error('Offline');
     const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: mode === 'upgrade' ? 'email_change' : 'email' });
     if (error || !data.session) throw new Error(errorText(error ?? 'Sign-in failed'));
-    const { data: profile } = await supabase.from('profiles').select('display_name').eq('id', data.session.user.id).maybeSingle();
-    await loadAll(data.session);
+    // Signed in to an existing account: bring the guest's server data into it.
+    if (mode === 'signin' && mergeToken.current) {
+      const { error: mergeError } = await supabase.rpc('finish_guest_merge', { p_token: mergeToken.current });
+      if (mergeError) console.warn('Guest merge failed:', mergeError.message);
+      mergeToken.current = null;
+    }
+    // A fresh session, so the app (and the server's checks) see the account as no longer a guest.
+    const session = (await refresh()) ?? data.session;
+    const { data: profile } = await supabase.from('profiles').select('display_name').eq('id', session.user.id).maybeSingle();
     return !profile?.display_name;
+  }
+
+  /**
+   * After a code was sent: has the email been confirmed some other way (e.g. by tapping the link
+   * in the email)? 'guest' = not yet, 'needsProfile' = confirmed but no name yet, 'done' = signed in.
+   */
+  async function checkSignedIn(): Promise<'guest' | 'needsProfile' | 'done'> {
+    if (!supabase) throw new Error('Offline');
+    const session = await refresh();
+    if (!session || session.user.is_anonymous) return 'guest';
+    const { data: profile } = await supabase.from('profiles').select('display_name').eq('id', session.user.id).maybeSingle();
+    return profile?.display_name ? 'done' : 'needsProfile';
   }
 
   async function completeProfile(name: string, birthYear: number) {
@@ -305,7 +337,7 @@ export function useAccount(onGift: (gifts: Gift[]) => void) {
     await supabase.from('game_saves').upsert({ user_id: state.userId, data: save, updated_at: new Date().toISOString() });
   }
 
-  return { ...state, getDaily, submitDaily, buyShield, sendCode, verifyCode, completeProfile, rename, setLook, signOut, deleteAccount, testPurchase, downloadSave, uploadSave, refresh };
+  return { ...state, getDaily, submitDaily, buyShield, sendCode, verifyCode, checkSignedIn, completeProfile, rename, setLook, signOut, deleteAccount, testPurchase, downloadSave, uploadSave, refresh };
 }
 
 export type Account = ReturnType<typeof useAccount>;

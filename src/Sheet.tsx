@@ -1,5 +1,5 @@
 import { ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, BackHandler, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PaneActive, Portal } from './KeepAlive';
 import { MAX_WIDTH, useFit } from './layout';
 import { WOOD } from './theme';
@@ -108,12 +108,18 @@ export function Sheet({
 
   const backdrop = ty.interpolate({ inputRange: [0, sheetH], outputRange: [1, 0], extrapolate: 'clamp' });
 
+  // The drawer rises above the keyboard, so text boxes (email, code, name) stay visible.
+  // Android already shrinks the window for the keyboard; iPhone needs the padding.
   const body = (
-      <View style={[styles.fill, persistent && [StyleSheet.absoluteFill, !shown && styles.hidden]]} pointerEvents={shown ? 'auto' : 'none'}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[styles.fill, persistent && [StyleSheet.absoluteFill, !shown && styles.hidden]]}
+        pointerEvents={shown ? 'auto' : 'none'}
+      >
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
           <Pressable style={{ flex: 1 }} onPress={api.close} accessibilityLabel="Close" />
         </Animated.View>
-        <Animated.View style={[styles.sheet, compact ? { maxHeight: sheetH } : { height: sheetH }, { backgroundColor: WOOD.drawer, borderColor: WOOD.birchLight, transform: [{ translateY: ty }] }]} {...api.pan.panHandlers}>
+        <Animated.View style={[styles.sheet, compact ? { maxHeight: sheetH } : { height: sheetH, maxHeight: '100%' }, { backgroundColor: WOOD.drawer, borderColor: WOOD.birchLight, transform: [{ translateY: ty }] }]} {...api.pan.panHandlers}>
           <WoodGrain />
           {/* Grab area: the handle and title can always be dragged */}
           <View style={styles.grab} {...api.grab.panHandlers}>
@@ -132,7 +138,7 @@ export function Sheet({
             {showContent ? children : null}
           </ScrollView>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
   );
   if (persistent) return <Portal live={shown} state={`${shown}-${showContent}`}>{body}</Portal>;
   return (

@@ -14,6 +14,11 @@ export type Save = {
   /** Classic boards: stars earned so far (progress, never goes down) and next color set. */
   tierStars: Record<3 | 4 | 5, number>;
   tierPalette: Record<3 | 4 | 5, number>;
+  /**
+   * Shapes/Twists: the color set (index into its list) of each level's next round, by level id. It
+   * only moves on when a round is finished, so leaving and reopening keeps the same colors.
+   */
+  levelScheme: Record<number, number>;
   survivalBest: Record<EndlessMode, RunRecord>;
   /** Spendable stars (Workshop). Separate from stars earned, so spending never undoes progress. */
   starWallet: number;
@@ -35,6 +40,7 @@ export const EMPTY_SAVE: Save = {
   best: {},
   tierStars: { 3: 0, 4: 0, 5: 0 },
   tierPalette: { 3: 0, 4: 0, 5: 0 },
+  levelScheme: {},
   survivalBest: { grow: { rounds: 0, ms: 0 }, classic: { rounds: 0, ms: 0 }, league: { rounds: 0, ms: 0 }, cup: { rounds: 0, ms: 0 }, cupFinal: { rounds: 0, ms: 0 } },
   starWallet: 0,
   crowns: 0,

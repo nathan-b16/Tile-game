@@ -19,6 +19,11 @@ describe('mergeSaves (cloud save)', () => {
     expect([m.starWallet, m.crowns, m.shields]).toEqual([80, 5, 2]);
   });
 
+  test("a level's next color set follows this phone, and other phones' levels are kept", () => {
+    const merged = mergeSaves(save({ levelScheme: { 8: 3 } }), save({ levelScheme: { 8: 1, 14: 2 } }));
+    expect(merged.levelScheme).toEqual({ 8: 3, 14: 2 });
+  });
+
   test('owned items are combined without duplicates; equipped follows this phone', () => {
     const local = save({ owned: { woods: ['birch', 'cherry'], animations: ['none'], banners: ['none', 'space'] }, equipped: { wood: 'cherry', animation: 'none', banner: 'space' } });
     const cloud = save({ owned: { woods: ['birch', 'teal'], animations: ['none', 'flip'], banners: ['none'] }, equipped: { wood: 'teal', animation: 'flip', banner: 'none' } });
@@ -37,8 +42,8 @@ describe('mergeSaves (cloud save)', () => {
   });
 
   test('trophies, titles and history are combined; history sorted by week', () => {
-    const t = (id: string, week: number) => ({ id, week, place: 1 as const, rank: 'Pine' as const, kind: 'weekly' as const });
-    const h = (week: number) => ({ week, rank: 'Pine' as const, place: 3, size: 30, outcome: 'stay' as const, crowns: 5 });
+    const t = (id: string, week: number) => ({ id, week, place: 1 as const, rank: 'Bronze' as const, kind: 'weekly' as const });
+    const h = (week: number) => ({ week, rank: 'Bronze' as const, place: 3, size: 30, outcome: 'stay' as const, crowns: 5 });
     const local = save({ meta: { ...DEFAULT_META, trophies: [t('a', 3)], titles: ['Week 3 Champion'], history: [h(5), h(3)] } });
     const cloud = save({ meta: { ...DEFAULT_META, trophies: [t('a', 3), t('b', 4)], titles: ['Week 4 Champion'], history: [h(4)], tutorialDone: true } });
     const m = mergeSaves(local, cloud);
@@ -49,15 +54,15 @@ describe('mergeSaves (cloud save)', () => {
   });
 
   test('League rank: the higher rank wins, unless one side changed it by hand more recently', () => {
-    const league = (rank: 'Pine' | 'Gold Leaf', rankSetAt?: number) => ({ meta: { ...DEFAULT_META, league: { ...DEFAULT_META.league, rank, rankSetAt } } });
-    expect(mergeSaves(save(league('Pine')), save(league('Gold Leaf'))).meta.league.rank).toBe('Gold Leaf');
-    // Moved down to Pine by hand on this phone: it stays down after the sync.
-    expect(mergeSaves(save(league('Pine', 2000)), save(league('Gold Leaf'))).meta.league.rank).toBe('Pine');
-    expect(mergeSaves(save(league('Pine', 1000)), save(league('Gold Leaf', 2000))).meta.league.rank).toBe('Gold Leaf');
+    const league = (rank: 'Bronze' | 'Gold', rankSetAt?: number) => ({ meta: { ...DEFAULT_META, league: { ...DEFAULT_META.league, rank, rankSetAt } } });
+    expect(mergeSaves(save(league('Bronze')), save(league('Gold'))).meta.league.rank).toBe('Gold');
+    // Moved down to Bronze by hand on this phone: it stays down after the sync.
+    expect(mergeSaves(save(league('Bronze', 2000)), save(league('Gold'))).meta.league.rank).toBe('Bronze');
+    expect(mergeSaves(save(league('Bronze', 1000)), save(league('Gold', 2000))).meta.league.rank).toBe('Gold');
   });
 
   test("regular syncs keep this phone's wallet (spending isn't undone) but still pick up trophies", () => {
-    const t = { id: 'gift', week: 45, place: 1 as const, rank: 'Oak' as const, kind: 'weekly' as const };
+    const t = { id: 'gift', week: 45, place: 1 as const, rank: 'Silver' as const, kind: 'weekly' as const };
     const local = save({ starWallet: 20, crowns: 0 }); // just spent stars
     const cloud = save({ starWallet: 120, crowns: 50, meta: { ...DEFAULT_META, trophies: [t] } });
     const m = mergeSaves(local, cloud, 'update');

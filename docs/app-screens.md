@@ -194,7 +194,7 @@ Plus two conditions on top of any state:
 - **Premium guest:** "Create a free account to join the League" → sign-in flow (4.2).
 - **Premium with account:**
   1. First visit: a one-screen **"How the League works"** (ranks, 3 runs a day, top 5 move up, crowns).
-  2. **Start League Run** → they're placed in a division (Pine at first) → the run starts.
+  2. **Start League Run** → they're placed in a division (Bronze at first) → the run starts.
   3. After the run: **Run result** → back to the board, now with their row.
 
 ### 4.6 A League Run
@@ -206,7 +206,7 @@ Plus two conditions on top of any state:
 ### 4.7 Weekly results (Sunday after 00:00 UTC)
 Shown **once**, the next time the player opens the app:
 1. "Week 47 results" → their final place, with the division's top 3.
-2. **Outcome:** "Promoted to Walnut!" / "You stay in Oak" / "Moved down to Pine".
+2. **Outcome:** "Promoted to Silver!" / "You stay in Silver" / "Moved down to Bronze".
 3. **Rewards:** crowns flying into the wallet, trophy placed on the shelf, new title ("tap to wear it").
 4. Button: **See the new week** → League board.
 
@@ -237,7 +237,7 @@ Today's home, plus:
 ### 5.2 League board (the missing "board of the leagues")
 ```
 ┌───────────────────────────────────┐
-│ [Oak badge] Oak League · Div 12   │
+│ [Silver badge] Silver League · Div 12   │
 │ Ends in 2 days 5 hours            │
 ├───────────────────────────────────┤
 │   LAST WEEK                       │
@@ -274,10 +274,10 @@ Today's home, plus:
 Name, rank badge, chosen title, banner, trophy count, best run this week, weeks played. **Report name** link (moderation).
 
 ### 5.4 Hall of Fame
-A wooden plaque per week: Gold Leaf winner(s) worldwide + the winner of your own division. Scroll back through past weeks.
+A wooden plaque per week: Gold winner(s) worldwide + the winner of your own division. Scroll back through past weeks.
 
 ### 5.5 How the League works
-Short, illustrated: ranks (Pine → Gold Leaf), 3 runs a day, best run counts, top 5 up / bottom 5 down, crowns 15/10/5, seasons every 4 weeks, no clues, leaving the app ends a run, the week ends Saturday 23:59 UTC ("ends in…" shown on the board).
+Short, illustrated: ranks (Bronze → Gold), 3 runs a day, best run counts, top 5 up / bottom 5 down, crowns 15/10/5, seasons every 4 weeks, no clues, leaving the app ends a run, the week ends Saturday 23:59 UTC ("ends in…" shown on the board).
 
 ### 5.6 Me (Profile)
 ```
@@ -288,7 +288,7 @@ Short, illustrated: ranks (Pine → Gold Leaf), 3 runs a day, best run counts, t
 ├───────────────────────────────────┤
 │ Trophies  ▸  🏆🏆🥉                │
 ├───────────────────────────────────┤
-│ Stars earned 214   Best rank Oak  │
+│ Stars earned 214   Best rank Silver │
 │ Survival best R12 in 1:21.4       │
 │ League weeks 6     Wins 1         │
 ├───────────────────────────────────┤
@@ -299,7 +299,7 @@ Short, illustrated: ranks (Pine → Gold Leaf), 3 runs a day, best run counts, t
 - **Guest version:** "Guest" + **Sign in to save your progress** button where the name would be.
 
 ### 5.7 Trophy cabinet
-The full collection, shelf by shelf (weekly, monthly), each trophy tappable: "1st, Oak League, Week 47".
+The full collection, shelf by shelf (weekly, monthly), each trophy tappable: "1st, Silver League, Week 47".
 
 ### 5.8 Titles
 List of earned titles; tap to wear one (shown under your name everywhere). "None" option.

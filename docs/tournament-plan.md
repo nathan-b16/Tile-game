@@ -2,9 +2,9 @@
 
 Plan from 2026-11-29, with the decisions made the same day. Builds on [league-plan.md](league-plan.md) (ranks, divisions, rewards) and [league-system.md](league-system.md) (weekly cycle, server-checked runs, anti-cheat).
 
-**Status (2026-11-29):** built in the app with **sample players** (src/cup.ts, src/CupTab.tsx, League → Cup). Settings → Testing → *Join the Champions' Cup* puts you in a test Cup where every round opens at once, so the whole Cup can be played through. Qualifying, the server checks (section 9) and real opponents come with the League backend.
+**Status (2026-12-01):** the sample Cup (sample players, src/cup.ts, src/CupTab.tsx and the Testing buttons) was **removed** with the rest of the sample data. League → Cup now explains the Cup until it's built on the real League backend (docs/league-backend-plan.md, step 9). The board rules for Cup runs (`cupBoardDef`, `cupFinalDef` in src/levels.ts) are kept.
 
-**The idea:** every two weeks, the **12 best Gold Leaf players** meet in a **knockout cup**. They're paired against each other round by round; the winner of each match goes on and the loser is out, until one champion is left.
+**The idea:** every two weeks, the **12 best Gold players** meet in a **knockout cup**. They're paired against each other round by round; the winner of each match goes on and the loser is out, until one champion is left.
 
 ---
 
@@ -13,7 +13,7 @@ Plan from 2026-11-29, with the decisions made the same day. Builds on [league-pl
 | Question | Decision |
 |---|---|
 | Name | **Champions' Cup** |
-| Who qualifies | **Only Gold Leaf**: the **top 4 of each Gold Leaf division** (3 divisions × 4 = 12), marked by a blue line in This week |
+| Who qualifies | **Only Gold**: the **top 4 of each Gold division** (3 divisions × 4 = 12), marked by a blue line in This week |
 | How often | **Every two weeks** |
 | Match format | **Deathmatch** (changed later on 2026-11-29; replaces "best of 3 boards"): each player plays one run of boards until their first mistake; most rounds wins, then the faster total time |
 | Boards | Starts at **3×3, 10 s to look, mixed colors**, and **grows every 5 boards cleared**: 3×4 → 4×4 (+5 s) → 4×5 → 5×5 (+5 s), then stays 5×5, with no end; **the Final: a 16-hexagon Honeycomb, 15 s to look** |
@@ -28,12 +28,12 @@ Plan from 2026-11-29, with the decisions made the same day. Builds on [league-pl
 
 ## 1. Who gets in
 
-- **The top 4 of each Gold Leaf division** (decided 2026-11-29). The League tab's This week list shows a **blue line under 4th place**: "Top 4 enter the Champions' Cup". Gold Leaf has no "move up" line, since there's no rank above it.
-- With 3 Gold Leaf divisions that's exactly 12. With more divisions, the 12 best of those top-4 players get in; with fewer, the places left go to the next best Gold Leaf players.
+- **The top 4 of each Gold division** (decided 2026-11-29). The League tab's This week list shows a **blue line under 4th place**: "Top 4 enter the Champions' Cup". Gold has no "move up" line, since there's no rank above it.
+- With 3 Gold divisions that's exactly 12. With more divisions, the 12 best of those top-4 players get in; with fewer, the places left go to the next best Gold players.
 - **"Best"** uses the League score: each player's best League Run over the two weeks, with most rounds first, then the fastest time.
 - **Seeds 1–12** follow that order, so the strongest players meet late.
 - **If a qualifier doesn't confirm in time** (section 4), the 13th best takes their place, then the 14th, and so on.
-- **Fewer than 12 Gold Leaf players** (early days): the Cup is played with as many as there are, with more byes. Below 4 players there's no Cup that time.
+- **Fewer than 12 Gold players** (early days): the Cup is played with as many as there are, with more byes. Below 4 players there's no Cup that time.
 
 ---
 
@@ -105,12 +105,12 @@ Each new square size adds 5 seconds to look. The Final stays the 16-hexagon Hone
 
 ### The sample players (until the League is online)
 
-The bracket is filled with sample Gold Leaf players. They play the same rules as you:
+The bracket is filled with sample Gold players. They play the same rules as you:
 - **Growing boards:** each board is a little more likely to end their run as the board grows, from under 1% on 3×3 for the best players to about 4% on 5×5, and about 3 times that for the weakest. The Honeycomb Final is 2.5 times harder.
 - **Time:** about 0.4–1 second a tile to rebuild, so bigger boards take longer, and better players are faster.
 - **Results:** the best average about 30 boards a run and the weakest about 19; in the Final, about 18 and 8.
 - **No-shows:** about 6% of them don't play a match in time (Round 1 to the semi-finals), so walkovers and byes happen.
-- Some long-time Gold Leaf players carry a Champions' Cup trophy from an earlier Cup.
+- Some long-time Gold players carry a Champions' Cup trophy from an earlier Cup.
 
 ---
 
@@ -120,7 +120,7 @@ The League keeps its weekly rhythm. Every second League week ends with a Cup:
 
 | When (UTC) | What |
 |---|---|
-| League weeks 1 and 2 | Gold Leaf players play the League as usual; their best run over the two weeks counts for the Cup |
+| League weeks 1 and 2 | Gold players play the League as usual; their best run over the two weeks counts for the Cup |
 | Sunday 00:05 (after week 2 closes) | The 12 are chosen and seeded. They're told: "You made the Champions' Cup! Seed 5 of 12". **Confirm within 24 hours** or the next player takes the place |
 | Sunday – Monday | **Round 1** (8 players), 48 hours |
 | Tuesday – Wednesday | **Quarter-finals**, 48 hours |
@@ -168,8 +168,8 @@ The League keeps its weekly rhythm. Every second League week ends with a Cup:
   - **Round 1** on top: four matches in a grid, each saying which top seed its winner meets
   - **the bracket**, two sides of **4 players each** (the quarter-finals), each side joining into its semi-final, with the **Final in the middle** under the Cup trophy and the 3rd-place match under it; it scrolls sideways on a phone
   - a **timer above every round**; winners get a ✓, walkovers show "W/O" / "bye", players who didn't play "no show"
-  - between Cups: "Next Champions' Cup in 9 days. The top 4 of each Gold Leaf division qualify."
-  - below Gold Leaf: the bracket to watch, plus "Reach Gold Leaf to play for the Champions' Cup"
+  - between Cups: "Next Champions' Cup in 9 days. The top 4 of each Gold division qualify."
+  - below Gold: the bracket to watch, plus "Reach Gold to play for the Champions' Cup"
 - **For a qualifier:**
   - Sunday ceremony: "You made the Champions' Cup! Seed 5 of 12", with a **Confirm** button
   - at the top of the League tab: "Quarter-final vs MapleOwl12 · 31 h left — Play your run"
@@ -223,7 +223,7 @@ The League keeps its weekly rhythm. Every second League week ends with a Cup:
   - the Daily puzzle's server pattern
   - grants, the weekly ceremony, and realtime for the live bracket
 - **New level shape:** a 16-hexagon Honeycomb (rows 5, 6, 5) for the Final, next to the 13-hexagon one in Shapes.
-- **Needs first:** roadmap A3 (the real League backend, with real Gold Leaf players and scores). Until then the Cup can be shown with **sample players**, like the League today.
+- **Needs first:** roadmap A3 (the real League backend, with real Gold players and scores). Until then the Cup can be shown with **sample players**, like the League today.
 - **Tests:**
   - seeding and byes, every bracket path, fewer than 12 players
   - forfeits, ties (most boards, then total time, then who played first)

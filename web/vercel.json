@@ -1,0 +1,10 @@
+{
+  "cleanUrls": true,
+  "redirects": [
+    { "source": "/premium", "destination": "/", "permanent": false },
+    { "source": "/success", "destination": "/", "permanent": false },
+    { "source": "/refunds", "destination": "/", "permanent": false },
+    { "source": "/terms", "destination": "/", "permanent": false },
+    { "source": "/account", "destination": "/", "permanent": false }
+  ]
+}

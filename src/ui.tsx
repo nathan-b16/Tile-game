@@ -404,9 +404,53 @@ export function BackIcon({ size = 22, color = INK.main }: { size?: number; color
 }
 
 /** Tiny picture of a board's shape, used in the games drawer instead of "3×3" text chips. */
-export function BoardGlyph({ shape, rows, mask, size = 34 }: { shape: 'square' | 'hex' | 'tri'; rows: number[]; mask?: string[]; size?: number }) {
+export function BoardGlyph({
+  shape,
+  rows,
+  mask,
+  cubes,
+  size = 34,
+}: {
+  shape: 'square' | 'hex' | 'tri';
+  rows: number[];
+  mask?: string[];
+  /** Cubes (three-color hexagons): a little stack of 3D cubes instead of a honeycomb. */
+  cubes?: boolean;
+  size?: number;
+}) {
   const R = rows.length;
   const C = Math.max(...rows);
+  if (shape === 'hex' && cubes) {
+    const r = 8;
+    const w = r * Math.sqrt(3);
+    // Two cubes at the bottom and one on top between them (drawn first, it's behind).
+    const centers = [
+      [w + 1, r + 1],
+      [w / 2 + 1, 2.5 * r + 1],
+      [1.5 * w + 1, 2.5 * r + 1],
+    ];
+    const v = (cx: number, cy: number, k: number) => {
+      const a = ((-90 + 60 * k) * Math.PI) / 180;
+      return `${cx + r * 0.94 * Math.cos(a)},${cy + r * 0.94 * Math.sin(a)}`;
+    };
+    // Corners go clockwise from the top: 0 top, 1 upper right, 2 lower right, 3 bottom, 4 lower left, 5 upper left.
+    const faces: [number[], number][] = [
+      [[5, 0, 1], 0.35], // top: light
+      [[1, 2, 3], 0.65], // right side: medium
+      [[3, 4, 5], 1], // left side: dark
+    ];
+    const vw = 2 * w + 2;
+    const vh = 3.5 * r + 2;
+    return (
+      <Svg width={size} height={size} viewBox={`0 ${-(vw - vh) / 2} ${vw} ${vw}`}>
+        {centers.map(([cx, cy], i) =>
+          faces.map(([ks, opacity], f) => (
+            <Polygon key={`${i}-${f}`} points={[`${cx},${cy}`, ...ks.map((k) => v(cx, cy, k))].join(' ')} fill={INK.soft} opacity={opacity} />
+          )),
+        )}
+      </Svg>
+    );
+  }
   if (shape === 'tri') {
     const s = 8;
     const h = (s * Math.sqrt(3)) / 2;

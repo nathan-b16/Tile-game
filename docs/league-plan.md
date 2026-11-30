@@ -17,9 +17,9 @@ Rewards are **things to show off** and **ways to make the game your own**. Nothi
 
 ## 1. Status and rank
 
-- **Wood ranks:** Pine → Oak → Walnut → Ebony → Gold Leaf. A rank badge shows next to the player's name everywhere (leaderboards, Hall of Fame, profile).
+- **Wood ranks:** Bronze → Silver → Gold. A rank badge shows next to the player's name everywhere (leaderboards, Hall of Fame, profile).
 - **Trophy shelf on the home screen:** weekly trophies replace the current shelf of games (Survival, Mirror, Honeycomb). The player's trophy collection becomes part of the home screen; a new player's shelf starts empty. Survival and Mirror stay reachable from the games drawer.
-- **Titles** shown under the player's name, e.g. "Week 47 Champion", "Oak League Winner", "Ten-Week Streak".
+- **Titles** shown under the player's name, e.g. "Week 47 Champion", "Silver League Winner", "Ten-Week Streak".
 - **Hall of Fame:** weekly winners' names engraved on a wooden plaque in the app.
 - **Leaderboard podium:** the top of the league leaderboard shows **last week's top 3** (names, rank badges, trophies) above this week's standings.
 
@@ -27,7 +27,7 @@ Rewards are **things to show off** and **ways to make the game your own**. Nothi
 
 - **Tray woods:** cherry, maple, dark walnut, ebony; **gold-inlaid** for the very top (earn-only).
 - **Tile finishes:** glossy lacquer, matte chalk paint, pastel, gold-edged bevel.
-- **Color sets:** includes league-only palettes, e.g. a **"Champion"** set only Gold Leaf players can earn (earn-only).
+- **Color sets:** includes league-only palettes, e.g. a **"Champion"** set only Gold players can earn (earn-only).
 
 ## 3. Useful items (kept out of competitive modes)
 

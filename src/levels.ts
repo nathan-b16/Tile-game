@@ -1,10 +1,17 @@
 import type { ColorName, LevelDef } from './game';
-import { CLASSIC, SCHEMES } from './palettes';
+import { survivalStageDef } from './leagueRules';
+import { CLASSIC, SCHEMES, SCHEMES3, SCHEMES6, schemesFor } from './palettes';
 
-const RAINBOW: ColorName[] = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
-const PRIMARY: ColorName[] = ['red', 'yellow', 'blue'];
+const RAINBOW: ColorName[] = SCHEMES6[0].colors;
+const PRIMARY: ColorName[] = SCHEMES3[0].colors;
 
-/** Shapes and Twists, played in order; each unlocks after the previous is passed (1+ star). */
+/** Stars to collect in each game (every Classic board, Shape and Twist). After that it's for fun. */
+export const GAME_GOAL = 50;
+
+/**
+ * Shapes and Twists. Each is a collection of rounds: every round adds its stars, up to GAME_GOAL.
+ * In order, each opens once the one before has at least one star.
+ */
 export const LEVELS: LevelDef[] = [
   {
     id: 8,
@@ -44,20 +51,6 @@ export const LEVELS: LevelDef[] = [
     pattern: 'random',
     hints: 2,
     parSeconds: 25,
-  },
-  {
-    id: 11,
-    title: 'Heart',
-    tag: 'Thirteen tiles in a heart',
-    shape: 'square',
-    rows: [4, 5, 3, 1],
-    mask: ['XX.XX', 'XXXXX', '.XXX.', '..X..'],
-    palette: CLASSIC,
-    seconds: 20,
-    reveal: 'all',
-    pattern: 'random',
-    hints: 3,
-    parSeconds: 45,
   },
   {
     id: 4,
@@ -145,7 +138,7 @@ export const LEVELS: LevelDef[] = [
 
 /** How levels are grouped in the New Game sheet. */
 export const GROUPS: { title: string; ids: number[] }[] = [
-  { title: 'Shapes', ids: [8, 14, 10, 11, 4] },
+  { title: 'Shapes', ids: [8, 14, 10, 4] },
   { title: 'Twists', ids: [5, 12, 6, 7, 13] },
 ];
 
@@ -158,12 +151,13 @@ export const GROUPS: { title: string; ids: number[] }[] = [
 export const PALETTES = SCHEMES;
 
 /**
- * A Shapes/Twists level in one of the four-color schemes. Levels that aren't four colors
- * (Flower, Cubes, Triangles, Honeycomb) keep their own colors.
+ * A Shapes/Twists level in one of the color sets for its number of colors: four-color levels use
+ * SCHEMES, Cubes and Triangles SCHEMES3, Flower and Honeycomb SCHEMES6 (src/palettes.ts).
  */
 export function levelDef(level: LevelDef, schemeIdx: number): LevelDef {
-  if (level.palette.length !== 4) return level;
-  return { ...level, palette: SCHEMES[schemeIdx % SCHEMES.length].colors };
+  const sets = schemesFor(level.palette.length);
+  const s = sets[schemeIdx % sets.length];
+  return { ...level, palette: s.colors, tag: level.tag, scheme: s.name };
 }
 
 export type Tier = {
@@ -177,9 +171,9 @@ export type Tier = {
 };
 
 export const TIERS: Tier[] = [
-  { size: 3, title: '3 by 3', goal: 50, seconds: 15, hints: 2, parSeconds: 25 },
-  { size: 4, title: '4 by 4', goal: 60, seconds: 20, hints: 3, parSeconds: 45 },
-  { size: 5, title: '5 by 5', goal: 70, seconds: 25, hints: 4, parSeconds: 70 },
+  { size: 3, title: '3 by 3', goal: GAME_GOAL, seconds: 15, hints: 2, parSeconds: 25 },
+  { size: 4, title: '4 by 4', goal: GAME_GOAL, seconds: 20, hints: 3, parSeconds: 45 },
+  { size: 5, title: '5 by 5', goal: GAME_GOAL, seconds: 25, hints: 4, parSeconds: 70 },
 ];
 
 /** A game on a classic board, in one of the color sets. Ids 103/104/105 keep them apart from levels. */
@@ -199,17 +193,6 @@ export function tierDef(t: Tier, paletteIdx: number): LevelDef {
     parSeconds: t.parSeconds,
   };
 }
-
-/**
- * Survival: endless rounds, one mistake ends the run. Each cleared round either
- * shortens the memorize time or grows the board.
- */
-const SURVIVAL_STAGES: [cols: number, rows: number, seconds: number][] = [
-  [3, 3, 15], [3, 3, 12], [3, 3, 10],
-  [4, 3, 15], [4, 3, 12],
-  [4, 4, 18], [4, 4, 15], [4, 4, 12],
-  [5, 4, 18], [5, 4, 15],
-];
 
 /** The two Endless games: Survival grows each round; Classic Survival stays 3 by 3, 10 seconds. */
 /** 'league' is a League Run: same rules as Survival, scored for the weekly League. */
@@ -288,18 +271,6 @@ export function survivalDef(round: number, mode: EndlessMode = 'grow'): LevelDef
       parSeconds: 0,
     };
   }
-  const stage = SURVIVAL_STAGES[round - 1];
-  const [cols, rows, seconds] = stage ?? [5, 5, Math.max(10, 20 - (round - SURVIVAL_STAGES.length - 1))];
-  return {
-    id: 0,
-    title: 'Survival',
-    shape: 'square',
-    rows: Array(rows).fill(cols),
-    palette: CLASSIC,
-    seconds,
-    reveal: 'all',
-    pattern: 'random',
-    hints: 0,
-    parSeconds: 0,
-  };
+  // Survival and League Runs: the board grows and the look time shrinks (src/leagueRules.ts).
+  return survivalStageDef(round, mode === 'league' ? 'League Run' : 'Survival');
 }

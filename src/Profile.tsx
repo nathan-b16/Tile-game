@@ -91,8 +91,8 @@ export function Profile(p: Props) {
               </Text>
             ) : (
               <>
-                <Text style={[type.body, { fontSize: 14 }]}>Create a free account to keep your progress on any phone and join the League.</Text>
-                <Block paint="red" label="Create account" onPress={p.onSignIn} style={{ marginTop: 12 }} />
+                <Text style={[type.body, { fontSize: 14 }]}>Sign in, or create a free account, to keep your progress on any phone and join the League.</Text>
+                <Block paint="red" label="Sign in or create account" onPress={p.onSignIn} style={{ marginTop: 12 }} />
               </>
             )}
             {!p.premium && (
@@ -133,9 +133,9 @@ export function Profile(p: Props) {
                 <View key={t.id} style={styles.trophy}>
                   {t.kind === 'cup' ? <ChampionsCupTrophy size={40} /> : <TrophyIcon size={34} color={t.place === 1 ? PAINT.yellow.side : t.place === 2 ? '#8D8D8D' : '#A0603A'} />}
                   <Text style={[type.bold, { fontSize: 12, textAlign: 'center' }]}>
-                    {t.kind === 'cup' ? "Champions' Cup" : `${t.place === 1 ? '1st' : t.place === 2 ? '2nd' : '3rd'}, ${t.rank}`}
+                    {t.kind === 'cup' ? "Champions' Cup" : t.kind === 'monthly' ? `Season, ${t.rank}` : `${t.place === 1 ? '1st' : t.place === 2 ? '2nd' : '3rd'}, ${t.rank}`}
                   </Text>
-                  <Text style={[type.body, { fontSize: 11 }]}>{t.kind === 'cup' ? `Cup ${t.week}` : `Week ${t.week}`}</Text>
+                  <Text style={[type.body, { fontSize: 11 }]}>{t.kind === 'cup' ? `Cup ${t.week}` : t.kind === 'monthly' ? `Ended week ${t.week}` : `Week ${t.week}`}</Text>
                 </View>
               ))}
             </View>
@@ -164,8 +164,8 @@ export function Profile(p: Props) {
             p.meta.history
               .slice()
               .reverse()
-              .map((h) => (
-                <View key={h.week} style={styles.histRow}>
+              .map((h, i) => (
+                <View key={`${h.week}-${i}`} style={styles.histRow}>
                   <Text style={[type.bold, { fontSize: 14, width: 70 }]}>Week {h.week}</Text>
                   <RankBadge rank={h.rank} size={18} />
                   <Text style={[type.body, { fontSize: 14, flex: 1 }]}>

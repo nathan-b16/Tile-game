@@ -1,11 +1,19 @@
 // Player "meta" state: profile, League standing, trophies, titles, history, settings.
 // Kept on the device for now; moves to the account in the cloud once the backend exists
 // (see docs/league-system.md and docs/app-screens.md).
-import type { CupEntry } from './cup';
-import type { RunRecord } from './game';
 
-export const RANKS = ['Pine', 'Oak', 'Walnut', 'Ebony', 'Gold Leaf'] as const;
+export const RANKS = ['Bronze', 'Silver', 'Gold'] as const;
 export type Rank = (typeof RANKS)[number];
+
+/** Saves from before the medal ranks used wood names; map them onto Bronze / Silver / Gold. */
+const OLD_RANKS: Record<string, Rank> = { Pine: 'Bronze', Oak: 'Bronze', Walnut: 'Silver', Ebony: 'Silver', 'Gold Leaf': 'Gold' };
+export function normalizeRank(r: unknown): Rank {
+  if (typeof r === 'string') {
+    if ((RANKS as readonly string[]).includes(r)) return r as Rank;
+    if (OLD_RANKS[r]) return OLD_RANKS[r];
+  }
+  return RANKS[0];
+}
 
 export type Trophy = { id: string; week: number; place: 1 | 2 | 3; rank: Rank; kind: 'weekly' | 'monthly' | 'cup' };
 export type HistoryEntry = { week: number; rank: Rank; place: number; size: number; outcome: 'up' | 'stay' | 'down'; crowns: number };
@@ -21,14 +29,8 @@ export type Meta = {
   };
   league: {
     rank: Rank;
-    /** When the rank was last changed by hand (Settings → Testing); the newer change wins in sync. */
+    /** When the rank was last changed by hand (old testing switch); the newer change wins in sync. */
     rankSetAt?: number;
-    /** Week the stats below belong to (see weekInfo). */
-    weekId: string;
-    /** Best League Run this week. */
-    best: RunRecord;
-    /** League Runs started today (UTC day), 3 allowed. */
-    runsDay: { day: string; used: number };
     /** Has seen "How the League works" once. */
     seenIntro: boolean;
   };
@@ -47,17 +49,13 @@ export type Meta = {
     notify: { weekStart: boolean; runsReminder: boolean; weekEnding: boolean; results: boolean };
   };
   tutorialDone: boolean;
-  /** Your place in the Champions' Cup (testing only until qualifying is online). */
-  cup: CupEntry | null;
-  /** Cups you won: number and when (for the Hall of Fame). */
-  cupWins: number[];
   /** A (test) Premium purchase was made, so "Restore purchases" can bring it back. */
   purchasedPremium: boolean;
 };
 
 export const DEFAULT_META: Meta = {
   profile: { signedIn: false, provider: null, name: null, birthYear: null, renamedAt: null },
-  league: { rank: 'Pine', weekId: '', best: { rounds: 0, ms: 0 }, runsDay: { day: '', used: 0 }, seenIntro: false },
+  league: { rank: 'Bronze', seenIntro: false },
   trophies: [],
   titles: [],
   title: null,
@@ -71,8 +69,6 @@ export const DEFAULT_META: Meta = {
   },
   tutorialDone: false,
   purchasedPremium: false,
-  cup: null,
-  cupWins: [],
 };
 
 /** Merge a loaded (possibly older) meta with the defaults, field by field. */
@@ -82,9 +78,11 @@ export function mergeMeta(m: Partial<Meta> | undefined): Meta {
     ...DEFAULT_META,
     ...m,
     profile: { ...DEFAULT_META.profile, ...m.profile },
-    league: { ...DEFAULT_META.league, ...m.league },
+    league: { ...DEFAULT_META.league, ...m.league, rank: normalizeRank(m.league?.rank) },
+    trophies: (m.trophies ?? DEFAULT_META.trophies).map((t) => ({ ...t, rank: normalizeRank(t.rank) })),
+    history: (m.history ?? DEFAULT_META.history).map((h) => ({ ...h, rank: normalizeRank(h.rank) })),
     settings: { ...DEFAULT_META.settings, ...m.settings, notify: { ...DEFAULT_META.settings.notify, ...m.settings?.notify } },
   };
 }
 
-export const LEAGUE_RUNS_PER_DAY = 3;
+export { LEAGUE_RUNS_PER_DAY } from './leagueRules';

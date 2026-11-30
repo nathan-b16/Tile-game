@@ -46,6 +46,8 @@ Sizes are rough: **S** = a day or two, **M** = about a week, **L** = two weeks o
 - **Sounds (2026-11-29):** 27 original sounds and the player, hooked into turns, Check, the check wave, results, buttons, the countdown, gifts, shields and League results. 171 tests. Needs the real-phone latency test. Status and details in [sounds-and-goals-plan.md](sounds-and-goals-plan.md).
 - **Next from that plan:** the perfect-board celebration, "One tile away!", the snappier turn, then goals and plaques.
 
+- **A3 League backend (2026-12-01):** built: tables, server-checked League Runs, live standings, the weekly and season close, the results ceremony; all sample players removed. Details and what's left in [league-backend-plan.md](league-backend-plan.md).
+
 **Still to do in A1:** offline play (decided: keeps the streak if sent within 24 hours); streak milestone badges on the profile; the streak-reminder notification (with A5).
 
 **Interim (until A2):** the 10 stars for a shield come from the phone's wallet, while the shield count lives on the server.
@@ -324,7 +326,7 @@ create table public.hall_of_fame (week_id text, rank text, division_id bigint, u
 - **Rewards:**
   - a **monthly trophy** in the wood of the best rank reached
   - a **limited season banner**: a new picture each season, earned and not sold
-  - **everyone drops one rank** (Pine stays Pine)
+  - **everyone drops one rank** (Bronze stays Bronze)
 - **Season banner:**
   - Fits the new picture banners. Each season gets its own picture, e.g. "Season 3: Winter Woods". **You make the pictures** (decided 2026-11-29): 2000 × 667 WebP, like the other banners, ready before each season starts.
   - It appears in `banners.tsx` with `earnOnly: true`, like the gold wood.

@@ -163,6 +163,6 @@ describe('small helpers', () => {
   });
   test('sides and tile counts', () => {
     expect(sidesOf(byId(8))).toBe(6);
-    expect(tileCount(byId(11))).toBe(13);
+    expect(tileCount(byId(4))).toBe(13); // Honeycomb: 4 + 5 + 4
   });
 });

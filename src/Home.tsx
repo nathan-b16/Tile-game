@@ -2,12 +2,12 @@ import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Board } from './Board';
 import { createRound, formatTime, LevelDef, Round, RunRecord } from './game';
-import { ENDLESS, EndlessMode, GROUPS, LEVELS, PALETTES, tierDef, Tier, TIERS } from './levels';
+import { ENDLESS, EndlessMode, GAME_GOAL, GROUPS, LEVELS, PALETTES, tierDef, Tier, TIERS } from './levels';
 import { useFit } from './layout';
 import { Sheet } from './Sheet';
 import type { Trophy } from './meta';
 import { INK, PAINT } from './theme';
-import { Block, BoardGlyph, Carved, CrownIcon, Groove, HammerIcon, LockIcon, StarIcon, Stars, TrophyIcon, Tray, type } from './ui';
+import { Block, BoardGlyph, Carved, CrownIcon, Groove, HammerIcon, LockIcon, StarIcon, TrophyIcon, Tray, type } from './ui';
 import { ChampionsCupTrophy } from './ChampionsCup';
 
 type Size = 3 | 4 | 5;
@@ -37,6 +37,11 @@ type Props = {
   onOpenTrophies: () => void;
   /** The "Today's puzzle" card (DailyCard), shown under the trophy shelf. */
   daily?: ReactNode;
+  /** Guests see a "Sign in" bar at the top. */
+  signedIn: boolean;
+  /** Email confirmed, but the account still needs a name: the bar says "Finish". */
+  needsName?: boolean;
+  onSignIn: () => void;
 };
 
 const idxOf = (id: number) => LEVELS.findIndex((l) => l.id === id);
@@ -84,6 +89,17 @@ export function Home(p: Props) {
         </View>
       </View>
 
+      {/* Guests: a way in to sign in (or create an account) from the first screen */}
+      {!p.signedIn && (
+        <Pressable onPress={p.onSignIn} style={styles.guestBar} accessibilityRole="button" accessibilityLabel="Sign in or create an account">
+          <Text style={[type.body, { fontSize: 14, flex: 1 }]} numberOfLines={2}>
+            {p.needsName ? 'Almost there: pick a name to finish your account.' : "You're playing as a guest. Sign in to save your progress."}
+          </Text>
+          <View style={[styles.signInPill, { backgroundColor: PAINT.red.face }]}>
+            <Text style={[type.bold, { fontSize: 14, color: '#fff' }]}>{p.needsName ? 'Finish' : 'Sign in'}</Text>
+          </View>
+        </Pressable>
+      )}
 
       {/* Trophy shelf: weekly league trophies go here. Empty until the first one is won. */}
       {p.trophies.length === 0 ? (
@@ -178,7 +194,7 @@ export function Home(p: Props) {
                   return (
                     <Row
                       key={id}
-                      glyph={<BoardGlyph shape={lvl.shape} rows={lvl.rows} mask={lvl.mask} />}
+                      glyph={<BoardGlyph shape={lvl.shape} rows={lvl.rows} mask={lvl.mask} cubes={lvl.shape === 'hex' && lvl.palette.length === 3} />}
                       title={lvl.title}
                       line={
                         open
@@ -187,9 +203,10 @@ export function Home(p: Props) {
                             ? 'Premium'
                             : idx === 0
                               ? 'Win a 4 by 4 game to unlock'
-                              : `Pass ${LEVELS[idx - 1].title} to unlock`
+                              : `Earn a star in ${LEVELS[idx - 1].title} to unlock`
                       }
-                      right={open ? <Stars count={p.best[id] ?? 0} size={17} /> : <LockIcon />}
+                      right={open ? <StarCount value={p.best[id] ?? 0} goal={GAME_GOAL} /> : <LockIcon />}
+                      below={open ? <Groove value={Math.min(p.best[id] ?? 0, GAME_GOAL) / GAME_GOAL} height={6} style={{ marginTop: 8 }} /> : null}
                       disabled={!open}
                       onPress={() => launch(() => p.onStartLevel(idx))}
                     />
@@ -247,6 +264,18 @@ export function Home(p: Props) {
 const describe = (l: LevelDef) =>
   `${l.tag ?? (l.shape === 'hex' ? 'Honeycomb board' : `${l.rows[0]} by ${l.rows.length} board`)}, ${l.seconds} seconds to look`;
 
+/** "23/50" with a star: how many of a game's stars are collected. */
+function StarCount({ value, goal }: { value: number; goal: number }) {
+  return (
+    <View style={styles.tierCount}>
+      <StarIcon size={16} />
+      <Text style={[type.bold, { fontSize: 15 }]}>
+        {Math.min(value, goal)}/{goal}
+      </Text>
+    </View>
+  );
+}
+
 function TierRow(p: { tier: Tier; prev?: Tier; stars: number; colors: string; open: boolean; onPress: () => void }) {
   const shown = Math.min(p.stars, p.tier.goal);
   return (
@@ -258,18 +287,7 @@ function TierRow(p: { tier: Tier; prev?: Tier; stars: number; colors: string; op
           ? `${p.colors} colors next, ${p.tier.seconds} seconds to look`
           : `Collect ${p.prev!.goal} stars on ${p.prev!.title} to unlock`
       }
-      right={
-        p.open ? (
-          <View style={styles.tierCount}>
-            <StarIcon size={16} />
-            <Text style={[type.bold, { fontSize: 15 }]}>
-              {shown}/{p.tier.goal}
-            </Text>
-          </View>
-        ) : (
-          <LockIcon />
-        )
-      }
+      right={p.open ? <StarCount value={shown} goal={p.tier.goal} /> : <LockIcon />}
       below={p.open ? <Groove value={shown / p.tier.goal} height={6} style={{ marginTop: 8 }} /> : null}
       disabled={!p.open}
       onPress={p.onPress}
@@ -320,6 +338,19 @@ const styles = StyleSheet.create({
   shelfLock: { position: 'absolute', top: 44, left: 0, right: 0, alignItems: 'center' },
   shelfName: { fontSize: 18, marginTop: 10 },
   shelfLine: { fontSize: 13, marginTop: 1, lineHeight: 17 },
+  guestBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 20,
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingLeft: 12,
+    paddingRight: 8,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,240,210,0.45)',
+  },
+  signInPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 },
   trophyShelf: {
     flexDirection: 'row',
     alignItems: 'center',
