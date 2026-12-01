@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { ColorName, LevelDef } from './game';
@@ -74,12 +75,19 @@ export function enterWaveMs(def: LevelDef, kind: EnterKind) {
   return Math.max(...tiles.map((p) => enterDelay(kind, p, tileW, w, boardH))) + ENTER_MS[kind];
 }
 
-/** Lays tiles out row by row: a plain grid for squares, an offset honeycomb for hexagons. */
-export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked, enter, revealCheck, onRevealEnd }: Props) {
+/**
+ * Lays tiles out row by row: a plain grid for squares, an offset honeycomb for hexagons.
+ * Memoized: the game screen re-renders on every clock tick, and the board only needs to when its
+ * own props change (a tap, a lit tile, the check results).
+ */
+export const Board = memo(function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked, enter, revealCheck, onRevealEnd }: Props) {
   const { shape } = def;
-  const { tiles, tileW, boardH } = boardLayout(def, width);
-  // Settings → Tile symbols: a different shape on each color of this board.
-  const symbols = LOOK.symbols ? symbolIndexMap(def.palette) : undefined;
+  const { tiles, tileW, boardH } = useMemo(() => boardLayout(def, width), [def, width]);
+  // Settings → Tile symbols: a different shape on each color of this board (one object per board,
+  // so the tiles can tell nothing changed).
+  const symbolsOn = LOOK.symbols;
+  const palette = def.palette;
+  const symbols = useMemo(() => (symbolsOn ? symbolIndexMap(palette) : undefined), [symbolsOn, palette]);
   // Check reveal order: the tiles in play, one after another; the whole wave stays near a second.
   const checked = results ? tiles.map((_, i) => i).filter((i) => !active || active.includes(i)) : [];
 
@@ -164,7 +172,7 @@ export function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, o
       )}
     </View>
   );
-}
+});
 
 /** Index of the triangle containing (x, y), else the one whose middle is closest. */
 function pickTriangle(tiles: Pos[], box: number, x: number, y: number) {

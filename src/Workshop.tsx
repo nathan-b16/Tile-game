@@ -1,6 +1,7 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useContext, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { enterDelay } from './Board';
+import { PaneActive } from './KeepAlive';
 import type { ColorName } from './game';
 import { useFit } from './layout';
 import { ANIMATIONS, AnimationId, BANNERS, BannerId, Equipped, MAX_SHIELDS, Owned, SHIELD_STARS, WOODS, WoodId } from './skins';
@@ -244,11 +245,13 @@ const PREVIEW: ColorName[][] = [
 /** A 2×2 board playing the animation on a loop, so players see it before buying. */
 function AnimationPreview({ id, size }: { id: AnimationId; size: number }) {
   const [loop, setLoop] = useState(0);
+  // Loops only while the Workshop tab is on screen: a hidden tab replaying it would slow down games.
+  const shown = useContext(PaneActive);
   useEffect(() => {
-    if (id === 'none') return;
+    if (id === 'none' || !shown) return;
     const t = setInterval(() => setLoop((n) => n + 1), 2200);
     return () => clearInterval(t);
-  }, [id]);
+  }, [id, shown]);
   const gap = 3;
   const tw = (size - gap) / 2;
   const kind = id === 'none' ? undefined : id;

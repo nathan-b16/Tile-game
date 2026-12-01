@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { memo, ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { ColorName, COLORS, Shape } from './game';
@@ -93,7 +93,7 @@ function shapePoints(shape: Shape, w: number, h: number, inset = 0, down = false
 
 const toStr = (pts: { x: number; y: number }[]) => pts.map((p) => `${p.x},${p.y}`).join(' ');
 
-export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check, symbols }: Props) {
+function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check, symbols }: Props) {
   const [anim] = useState(() => new Animated.Value(turns));
   const [flash] = useState(() => new Animated.Value(hidden ? 0 : 1));
   // Entrance animation: 0 = not yet in, 1 = settled. Without one the tile starts settled.
@@ -372,6 +372,39 @@ export function Tile({ shape, colors, turns, width, x, y, onPress, disabled, hid
     </Animated.View>
   );
 }
+
+/**
+ * Redraw a tile only when something it shows changed. The board re-renders on every tap and
+ * clock tick; without this every tile on it (SVG and all) would be rebuilt each time.
+ * The tap handler and the reveal callbacks are left out: the board's are stable, and the
+ * reveal reads its latest callback through a ref.
+ */
+function sameTile(a: Props, b: Props) {
+  return (
+    a.shape === b.shape &&
+    a.colors === b.colors &&
+    a.turns === b.turns &&
+    a.width === b.width &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.disabled === b.disabled &&
+    a.hidden === b.hidden &&
+    a.outline === b.outline &&
+    // A badge's color decides what it shows (✓, ✗, hint bulb or mark ring).
+    a.badge?.color === b.badge?.color &&
+    a.down === b.down &&
+    a.enterKind === b.enterKind &&
+    a.enterDelay === b.enterDelay &&
+    a.check?.ok === b.check?.ok &&
+    a.check?.delay === b.check?.delay &&
+    a.check?.sound === b.check?.sound &&
+    !!a.check?.onDone === !!b.check?.onDone &&
+    a.symbols === b.symbols &&
+    !!a.onPress === !!b.onPress
+  );
+}
+
+export const Tile = memo(TileView, sameTile);
 
 const styles = StyleSheet.create({
   squareClip: { overflow: 'hidden', borderRadius: 4 },

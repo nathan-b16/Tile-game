@@ -371,12 +371,13 @@ function Game() {
 
   const endless = run.kind === 'survival';
 
-  // ---- Clock: ticks while memorizing (countdown, flash reveal) and during Endless play (total time) ----
+  // ---- Clock: ticks while memorizing (countdown, flash reveal). Endless play's total time is
+  // drawn by RunClock, which ticks on its own so the whole screen isn't redrawn 10 times a second.
   useEffect(() => {
-    if (phase !== 'memorize' && !(phase === 'play' && endless)) return;
+    if (phase !== 'memorize') return;
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
-  }, [phase, endless]);
+  }, [phase]);
 
   // ---- Endless is closed-book: leaving the app (e.g. to look at a screenshot) ends the run ----
   useEffect(() => {
@@ -427,7 +428,16 @@ function Game() {
   }
 
   /** Echo: the tiles in play this step (the first `echoStep` tiles of the sequence). */
-  const echoActive = round && def?.kind === 'echo' ? round.flashOrder.slice(0, echoStep) : undefined;
+  const echoOrder = round && def?.kind === 'echo' ? round.flashOrder : null;
+  const echoActive = useMemo(() => echoOrder?.slice(0, echoStep), [echoOrder, echoStep]);
+
+  // The board is memoized, so it gets handlers that never change and call the latest version.
+  const handlers = useRef({ rotate, playAfterWave });
+  useEffect(() => {
+    handlers.current = { rotate, playAfterWave };
+  });
+  const onRotate = useCallback((i: number) => handlers.current.rotate(i), []);
+  const onRevealEnd = useCallback(() => handlers.current.playAfterWave(), []);
 
   // ---- Actions ----
   /** Classic boards open by collecting stars on the size before. */
@@ -1131,7 +1141,7 @@ function Game() {
                   {endless && (
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text style={[type.body, { fontSize: 12 }]}>Total time</Text>
-                      <Text style={[type.display, styles.clock]}>{formatTime(runMs + Math.max(0, now - playStart))}</Text>
+                      <RunClock base={runMs} since={playStart} />
                     </View>
                   )}
                 </View>
@@ -1142,7 +1152,7 @@ function Game() {
                     turns={turns}
                     width={boardSize}
                     keyPrefix={`${gameId}-b`}
-                    onRotate={rotate}
+                    onRotate={onRotate}
                     locked={locked}
                     active={echoActive}
                     marked={marked}
@@ -1256,7 +1266,7 @@ function Game() {
                     active={echoActive}
                     marked={def.kind === 'spot' ? marked : undefined}
                     revealCheck={run.kind !== 'survival'}
-                    onRevealEnd={playAfterWave}
+                    onRevealEnd={onRevealEnd}
                   />
                 </Tray>
                 )}
@@ -1454,6 +1464,16 @@ function TierResult(p: {
       />
     </>
   );
+}
+
+/** Endless: the run's total time, ticking during play. */
+function RunClock({ base, since }: { base: number; since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, []);
+  return <Text style={[type.display, styles.clock]}>{formatTime(base + Math.max(0, now - since))}</Text>;
 }
 
 /** A game's star collection after a round: "Flower: 23 of 50 stars", what opened, or "for fun". */

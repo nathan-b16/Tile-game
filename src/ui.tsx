@@ -8,9 +8,14 @@ import { FONT, INK, LOOK, Paint, PAINT, WOOD } from './theme';
 
 /**
  * The background drawing behind every screen: faint wood grain, or weathered painted planks
- * when the equipped wood has `pattern: 'planks'` (see skins.ts).
+ * when the equipped wood has `pattern: 'planks'` (see skins.ts). Redrawn only when the equipped
+ * wood changes (`look`), not on every re-render of the screen behind it.
  */
 export function WoodGrain() {
+  return <WoodGrainView look={`${LOOK.pattern}|${LOOK.chip}|${WOOD.birch}|${WOOD.grain}`} />;
+}
+
+const WoodGrainView = memo(function WoodGrainView({ look }: { look: string }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   if (LOOK.pattern === 'planks') {
     return (
@@ -39,7 +44,7 @@ export function WoodGrain() {
       ))}
     </Svg>
   );
-}
+});
 
 /**
  * Weathered painted planks: vertical boards with dark gaps, slightly different shades per board,
