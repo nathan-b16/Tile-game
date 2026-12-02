@@ -2,13 +2,15 @@ import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Board } from './Board';
 import { createRound, formatTime, LevelDef, Round, RunRecord } from './game';
-import { ENDLESS, EndlessMode, GAME_GOAL, GROUPS, LEVELS, PALETTES, tierDef, Tier, TIERS } from './levels';
+import { COMING_SOON, ENDLESS, EndlessMode, FREE_FOR_TEST, GAME_GOAL, GROUPS, LEVELS, PALETTES, prevOpenLevel, tierDef, Tier, TIERS } from './levels';
 import { useFit } from './layout';
 import { Sheet } from './Sheet';
 import type { Trophy } from './meta';
 import { INK, PAINT } from './theme';
 import { Block, BoardGlyph, Carved, CrownIcon, Groove, HammerIcon, LockIcon, StarIcon, TrophyIcon, Tray, type } from './ui';
+import { PREMIUM_SHOWN } from './Paywall';
 import { ChampionsCupTrophy } from './ChampionsCup';
+import { TESTING } from './testing';
 
 type Size = 3 | 4 | 5;
 
@@ -37,11 +39,6 @@ type Props = {
   onOpenTrophies: () => void;
   /** The "Today's puzzle" card (DailyCard), shown under the trophy shelf. */
   daily?: ReactNode;
-  /** Guests see a "Sign in" bar at the top. */
-  signedIn: boolean;
-  /** Email confirmed, but the account still needs a name: the bar says "Finish". */
-  needsName?: boolean;
-  onSignIn: () => void;
 };
 
 const idxOf = (id: number) => LEVELS.findIndex((l) => l.id === id);
@@ -89,18 +86,6 @@ export function Home(p: Props) {
         </View>
       </View>
 
-      {/* Guests: a way in to sign in (or create an account) from the first screen */}
-      {!p.signedIn && (
-        <Pressable onPress={p.onSignIn} style={styles.guestBar} accessibilityRole="button" accessibilityLabel="Sign in or create an account">
-          <Text style={[type.body, { fontSize: 14, flex: 1 }]} numberOfLines={2}>
-            {p.needsName ? 'Almost there: pick a name to finish your account.' : "You're playing as a guest. Sign in to save your progress."}
-          </Text>
-          <View style={[styles.signInPill, { backgroundColor: PAINT.red.face }]}>
-            <Text style={[type.bold, { fontSize: 14, color: '#fff' }]}>{p.needsName ? 'Finish' : 'Sign in'}</Text>
-          </View>
-        </Pressable>
-      )}
-
       {/* Trophy shelf: weekly league trophies go here. Empty until the first one is won. */}
       {p.trophies.length === 0 ? (
         <View style={styles.trophyShelf}>
@@ -111,20 +96,8 @@ export function Home(p: Props) {
           </View>
         </View>
       ) : (
-        <Pressable onPress={p.onOpenTrophies} style={styles.trophyShelf} accessibilityRole="button" accessibilityLabel={`${p.trophies.length} trophies. Open the trophy cabinet`}>
-          <View style={styles.trophyRow}>
-            {p.trophies.slice(-6).map((t) =>
-              t.kind === 'cup' ? (
-                <ChampionsCupTrophy key={t.id} size={38} />
-              ) : (
-                <TrophyIcon key={t.id} size={34} color={t.place === 1 ? PAINT.yellow.side : t.place === 2 ? '#8D8D8D' : '#A0603A'} />
-              ),
-            )}
-          </View>
-          <Text style={[type.bold, { fontSize: 14 }]}>{p.trophies.length}</Text>
-        </Pressable>
+        <TrophyShelf trophies={p.trophies} onOpen={p.onOpenTrophies} />
       )}
-      <View style={styles.shelfEdge} />
 
       {p.daily}
 
@@ -190,6 +163,11 @@ export function Home(p: Props) {
                 {g.ids.map((id) => {
                   const idx = idxOf(id);
                   const lvl = LEVELS[idx];
+                  // Held-back games: no name, no picture, not playable (src/levels.ts).
+                  if (COMING_SOON.has(id)) {
+                    return <Row key={id} glyph={<LockIcon />} title="Coming soon" line="A new game is on its way." right={null} disabled onPress={() => {}} />;
+                  }
+                  const prev = prevOpenLevel(idx);
                   const open = p.isUnlocked(idx);
                   return (
                     <Row
@@ -199,11 +177,11 @@ export function Home(p: Props) {
                       line={
                         open
                           ? describe(lvl)
-                          : !p.premium && !p.unlockAll
-                            ? 'Premium'
-                            : idx === 0
+                          : !p.premium && !FREE_FOR_TEST.has(id) && !p.unlockAll
+                            ? 'Coming soon'
+                            : prev < 0
                               ? 'Win a 4 by 4 game to unlock'
-                              : `Earn a star in ${LEVELS[idx - 1].title} to unlock`
+                              : `Earn a star in ${LEVELS[prev].title} to unlock`
                       }
                       right={open ? <StarCount value={p.best[id] ?? 0} goal={GAME_GOAL} /> : <LockIcon />}
                       below={open ? <Groove value={Math.min(p.best[id] ?? 0, GAME_GOAL) / GAME_GOAL} height={6} style={{ marginTop: 8 }} /> : null}
@@ -229,7 +207,7 @@ export function Home(p: Props) {
                         ? e.line
                         : p.endlessRunsLeft > 0
                           ? `${e.line} ${p.endlessRunsLeft} free ${p.endlessRunsLeft === 1 ? 'run' : 'runs'} left today.`
-                          : 'Free runs used up today. Premium has unlimited runs.'
+                          : PREMIUM_SHOWN ? 'Free runs used up today. Premium has unlimited runs.' : 'Free runs used up today. New runs tomorrow.'
                     }
                     disabled={p.endlessRunsLeft <= 0}
                     right={
@@ -248,14 +226,18 @@ export function Home(p: Props) {
               })}
             </View>
 
-            <Pressable onPress={p.onToggleUnlockAll} style={styles.testToggle} accessibilityRole="checkbox" accessibilityState={{ checked: p.unlockAll }}>
-              <View style={[styles.box, { borderColor: INK.soft }, p.unlockAll && { backgroundColor: INK.soft }]} />
-              <Text style={[type.body, { fontSize: 13 }]}>Unlock everything (for testing)</Text>
-            </Pressable>
-            <Pressable onPress={p.onTogglePremium} style={styles.testToggle} accessibilityRole="checkbox" accessibilityState={{ checked: p.premium }}>
-              <View style={[styles.box, { borderColor: INK.soft }, p.premium && { backgroundColor: INK.soft }]} />
-              <Text style={[type.body, { fontSize: 13 }]}>Premium (for testing)</Text>
-            </Pressable>
+            {TESTING && (
+              <>
+                <Pressable onPress={p.onToggleUnlockAll} style={styles.testToggle} accessibilityRole="checkbox" accessibilityState={{ checked: p.unlockAll }}>
+                  <View style={[styles.box, { borderColor: INK.soft }, p.unlockAll && { backgroundColor: INK.soft }]} />
+                  <Text style={[type.body, { fontSize: 13 }]}>Unlock everything (for testing)</Text>
+                </Pressable>
+                <Pressable onPress={p.onTogglePremium} style={styles.testToggle} accessibilityRole="checkbox" accessibilityState={{ checked: p.premium }}>
+                  <View style={[styles.box, { borderColor: INK.soft }, p.premium && { backgroundColor: INK.soft }]} />
+                  <Text style={[type.body, { fontSize: 13 }]}>Premium (for testing)</Text>
+                </Pressable>
+              </>
+            )}
       </Sheet>
     </ScrollView>
   );
@@ -263,6 +245,42 @@ export function Home(p: Props) {
 
 const describe = (l: LevelDef) =>
   `${l.tag ?? (l.shape === 'hex' ? 'Honeycomb board' : `${l.rows[0]} by ${l.rows.length} board`)}, ${l.seconds} seconds to look`;
+
+/**
+ * The won trophies in a row. It scrolls sideways only when they don't all fit, and shows the
+ * scroll bar only then; tapping any trophy opens the trophy cabinet.
+ */
+function TrophyShelf({ trophies, onOpen }: { trophies: Trophy[]; onOpen: () => void }) {
+  const [box, setBox] = useState(0);
+  const [content, setContent] = useState(0);
+  const overflow = box > 0 && content > box + 1;
+  return (
+    <View style={styles.trophyShelf}>
+      <ScrollView
+        horizontal
+        style={{ flex: 1 }}
+        onLayout={(e) => setBox(e.nativeEvent.layout.width)}
+        onContentSizeChange={(w) => setContent(w)}
+        scrollEnabled={overflow}
+        showsHorizontalScrollIndicator={overflow}
+        contentContainerStyle={styles.trophyRow}
+      >
+        {trophies.map((t) => (
+          <Pressable key={t.id} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${trophies.length} trophies. Open the trophy cabinet`}>
+            {t.kind === 'cup' ? (
+              <ChampionsCupTrophy size={38} />
+            ) : (
+              <TrophyIcon size={34} color={t.place === 1 ? PAINT.yellow.side : t.place === 2 ? '#8D8D8D' : '#A0603A'} />
+            )}
+          </Pressable>
+        ))}
+      </ScrollView>
+      <Pressable onPress={onOpen} hitSlop={10} accessibilityRole="button" accessibilityLabel="Open the trophy cabinet">
+        <Text style={[type.bold, { fontSize: 14 }]}>{trophies.length}</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 /** "23/50" with a star: how many of a game's stars are collected. */
 function StarCount({ value, goal }: { value: number; goal: number }) {
@@ -338,19 +356,6 @@ const styles = StyleSheet.create({
   shelfLock: { position: 'absolute', top: 44, left: 0, right: 0, alignItems: 'center' },
   shelfName: { fontSize: 18, marginTop: 10 },
   shelfLine: { fontSize: 13, marginTop: 1, lineHeight: 17 },
-  guestBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginHorizontal: 20,
-    marginTop: 10,
-    paddingVertical: 8,
-    paddingLeft: 12,
-    paddingRight: 8,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,240,210,0.45)',
-  },
-  signInPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 },
   trophyShelf: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -362,8 +367,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(122,75,34,0.10)',
   },
   actionRow: { flexDirection: 'row', gap: 12 },
-  trophyRow: { flex: 1, flexDirection: 'row', gap: 6 },
-  shelfEdge: { height: 6, marginHorizontal: 20, borderRadius: 3, backgroundColor: 'rgba(122,75,34,0.18)' },
+  trophyRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   next: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
   hero: { alignSelf: 'flex-start', marginBottom: 16, transform: [{ rotate: '-3deg' }] },
   nextTitle: { fontSize: 46, lineHeight: 52 },

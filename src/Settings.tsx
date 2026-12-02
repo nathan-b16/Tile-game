@@ -1,10 +1,18 @@
 import { ReactNode, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Meta } from './meta';
 import { playSound } from './sound';
 import { Sheet } from './Sheet';
 import { INK, PAINT } from './theme';
 import { BackIcon, Block, type } from './ui';
+import { PREMIUM_SHOWN } from './Paywall';
+
+/** The game's website (Cloudflare Pages) and the support address players write to. */
+const SITE = 'https://twirlytiles.nsg-labs.app';
+const SUPPORT_EMAIL = 'support@nsg-labs.app';
+
+/** Open a web page or the mail app; if the phone can't, nothing breaks. */
+const openLink = (url: string) => Linking.openURL(url).catch(() => {});
 
 /** Where each store's subscriptions are cancelled or changed. */
 const MANAGE: Record<string, string> = {
@@ -33,8 +41,8 @@ type Props = {
   onRestore: () => Promise<boolean>;
   onReplayTutorial: () => void;
   onShowRules: () => void;
-  // testing (remove before release)
-  testing: {
+  /** The testing switches: only in development and preview builds (src/testing.ts). */
+  testing?: {
     unlockAll: boolean;
     onToggleUnlockAll: () => void;
     onTogglePremium: () => void;
@@ -49,6 +57,7 @@ type Props = {
 /** Settings: account, purchases, notifications, sound & haptics, accessibility, help, legal, about. */
 export function Settings(p: Props) {
   const s = p.meta.settings;
+  const t = p.testing;
   const [deleting, setDeleting] = useState(false);
   const [confirm, setConfirm] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -75,6 +84,7 @@ export function Settings(p: Props) {
           )}
         </Group>
 
+        {PREMIUM_SHOWN && (
         <Group title="Purchases">
           <Row
             label={p.plan ?? (p.premium ? 'Premium: active' : 'Free')}
@@ -85,6 +95,7 @@ export function Settings(p: Props) {
           <Row label="Restore purchases" onPress={async () => setNote((await p.onRestore()) ? 'Premium restored.' : 'No purchases found for this account.')} />
           {note && <Text style={[type.body, styles.note]}>{note}</Text>}
         </Group>
+        )}
 
         <Group title="Notifications">
           {(
@@ -101,7 +112,8 @@ export function Settings(p: Props) {
         </Group>
 
         <Group title="Sound and haptics">
-          <ToggleRow label="Sounds" value={s.sound} onChange={(v) => p.onSettings({ sound: v })} line="Wooden clicks, marimba notes and chimes." />
+          <ToggleRow label="Music" value={s.music} onChange={(v) => p.onSettings({ music: v })} line="Calm music at home, upbeat music in games." />
+          <ToggleRow label="Sounds" value={s.sound} onChange={(v) => p.onSettings({ sound: v })} line="Tile turns, notes and chimes." />
           <Row
             label="Play a test sound"
             onPress={() => playSound('perfect')}
@@ -123,34 +135,36 @@ export function Settings(p: Props) {
         <Group title="Help">
           <Row label="How to play" onPress={p.onReplayTutorial} line="Replay the short tutorial." />
           <Row label="How the League works" onPress={p.onShowRules} />
-          <Row label="Contact support" onPress={() => setNote('Support email coming before launch.')} />
+          <Row label="Contact support" onPress={() => openLink(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Twirly Tiles support')}`)} line={SUPPORT_EMAIL} />
         </Group>
 
         <Group title="Legal">
-          <Row label="Privacy policy" onPress={() => setNote('The privacy policy will be linked here before launch.')} />
-          <Row label="Terms of use" onPress={() => setNote('The terms will be linked here before launch.')} />
+          <Row label="Privacy policy" onPress={() => openLink(`${SITE}/privacy`)} />
+          <Row label="Terms of use" onPress={() => openLink(`${SITE}/terms`)} />
         </Group>
 
         <Group title="About">
           <Row label="Twirly Tiles, version 1.0.0" />
         </Group>
 
-        <Group title="Testing (removed before release)">
-          <ToggleRow label="Unlock everything" value={p.testing.unlockAll} onChange={p.testing.onToggleUnlockAll} />
-          <ToggleRow label="Premium" value={p.premium} onChange={p.testing.onTogglePremium} />
-          <Row label="+50 crowns" onPress={p.testing.onAddCrowns} />
-          <Row label="+100 stars" onPress={p.testing.onAddStars} />
-          {p.testing.onStoreEvent && (
-            <>
-              <Row label="Plus: next month renews" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'RENEWAL')} line="Pays the monthly gift again." />
-              <Row label="Plus: cancel" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'CANCELLATION')} line="Stays on until the paid month ends." />
-              <Row label="Plus: month ends" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'EXPIRATION')} />
-              <Row label="Plus: payment fails" onPress={() => p.testing.onStoreEvent!('plus_monthly', 'BILLING_ISSUE')} />
-              <Row label="Premium: refund" onPress={() => p.testing.onStoreEvent!('premium_lifetime', 'CANCELLATION', true)} />
-            </>
-          )}
-          <Row label="Reset everything" danger onPress={p.testing.onResetAll} line="Signs out and wipes all progress on this phone, like a fresh install." />
-        </Group>
+        {t && (
+          <Group title="Testing (preview builds only)">
+            <ToggleRow label="Unlock everything" value={t.unlockAll} onChange={t.onToggleUnlockAll} />
+            <ToggleRow label="Premium" value={p.premium} onChange={t.onTogglePremium} />
+            <Row label="+50 crowns" onPress={t.onAddCrowns} />
+            <Row label="+100 stars" onPress={t.onAddStars} />
+            {t.onStoreEvent && (
+              <>
+                <Row label="Plus: next month renews" onPress={() => t.onStoreEvent!('plus_monthly', 'RENEWAL')} line="Pays the monthly gift again." />
+                <Row label="Plus: cancel" onPress={() => t.onStoreEvent!('plus_monthly', 'CANCELLATION')} line="Stays on until the paid month ends." />
+                <Row label="Plus: month ends" onPress={() => t.onStoreEvent!('plus_monthly', 'EXPIRATION')} />
+                <Row label="Plus: payment fails" onPress={() => t.onStoreEvent!('plus_monthly', 'BILLING_ISSUE')} />
+                <Row label="Premium: refund" onPress={() => t.onStoreEvent!('premium_lifetime', 'CANCELLATION', true)} />
+              </>
+            )}
+            <Row label="Reset everything" danger onPress={t.onResetAll} line="Signs out and wipes all progress on this phone, like a fresh install." />
+          </Group>
+        )}
       </ScrollView>
 
       <Sheet visible={deleting} onClose={() => setDeleting(false)} title="Delete account">

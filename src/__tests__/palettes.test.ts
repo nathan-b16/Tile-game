@@ -95,7 +95,7 @@ describe('where schemes are used', () => {
   test('a Classic board uses the scheme it is given, wrapping around the list', () => {
     expect(tierDef(TIERS[0], 0).palette).toEqual(CLASSIC);
     expect(tierDef(TIERS[1], 3).palette).toEqual(SCHEMES[3].colors);
-    expect(tierDef(TIERS[2], SCHEMES.length).palette).toEqual(CLASSIC);
+    expect(tierDef(TIERS[1], SCHEMES.length).palette).toEqual(CLASSIC);
   });
 
   test('every Shape and Twist takes a color set with its own number of colors', () => {
@@ -116,7 +116,7 @@ describe('where schemes are used', () => {
     expect(LEVELS.map((l) => l.title)).not.toContain('Heart');
     expect(GROUPS.flatMap((g) => g.ids).every((id) => LEVELS.some((l) => l.id === id))).toBe(true);
     expect(GAME_GOAL).toBe(50);
-    expect(TIERS.map((t) => t.goal)).toEqual([50, 50, 50]);
+    expect(TIERS.map((t) => t.goal)).toEqual([50, 50]);
   });
 
   test('the Daily puzzle: a different scheme every day, the same for everyone', () => {

@@ -6,7 +6,7 @@ import {
 } from '@expo-google-fonts/grandstander';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Board, enterWaveMs } from './src/Board';
 import type { EnterKind } from './src/Tile';
@@ -17,6 +17,7 @@ import { EMPTY_SAVE, localDay, loadSave, Save, writeSave } from './src/storage';
 import { DailySubmit, Gift, planText, Product, useAccount } from './src/account';
 import { DailyCard } from './src/DailyCard';
 import { Confetti } from './src/Confetti';
+import { TESTING } from './src/testing';
 import { DailyResultView } from './src/DailyResult';
 import { mergeSaves } from './src/sync';
 import { Sheet } from './src/Sheet';
@@ -24,11 +25,12 @@ import { ErrorBoundary } from './src/ErrorBoundary';
 import { PortalHost, TabPane } from './src/KeepAlive';
 import { FEEDBACK, resultFeedback, tapFeedback } from './src/feedback';
 import { playSound, SOUND, warmUpSounds } from './src/sound';
+import { setMusic, Track } from './src/music';
 import { resultSounds } from './src/reveal';
 import { League } from './src/League';
 import { leagueAbandon, LeagueResult, leagueResults, leagueRound, leagueStart, leagueSubmit, LeagueSubmit, markResultsSeen, useLeague } from './src/leagueClient';
 import { DEFAULT_META, HistoryEntry, LEAGUE_RUNS_PER_DAY, Meta } from './src/meta';
-import { Paywall } from './src/Paywall';
+import { Paywall, PREMIUM_SHOWN } from './src/Paywall';
 import { Profile } from './src/Profile';
 import { Settings } from './src/Settings';
 import { SignIn } from './src/SignIn';
@@ -37,7 +39,7 @@ import { Tutorial } from './src/Tutorial';
 import { WeeklyResults, WeekResult } from './src/WeeklyResults';
 import { Workshop } from './src/Workshop';
 import { fitBoard, MAX_WIDTH, useFit } from './src/layout';
-import { ENDLESS, EndlessMode, GAME_GOAL, levelDef, NEXT_ROUND_STARS, LEVELS, PALETTES, survivalDef, tierDef, TIERS } from './src/levels';
+import { COMING_SOON, ENDLESS, ENDLESS_UNLIMITED, EndlessMode, FREE_FOR_TEST, GAME_GOAL, LEAGUE_NEEDS_PREMIUM, levelDef, NEXT_ROUND_STARS, LEVELS, nextOpenLevel, PALETTES, prevOpenLevel, survivalDef, tierDef, TIERS } from './src/levels';
 import { randomSchemeIndex, schemesFor } from './src/palettes';
 import { LOOK, PAINT, WOOD } from './src/theme';
 import { BackIcon, Block, BulbIcon, Groove, Stars, Tray, type, WoodGrain } from './src/ui';
@@ -122,7 +124,9 @@ function Game() {
   const [runMs, setRunMs] = useState(0);
   /** Why the last Endless run ended (null = the round was cleared). */
   const [endReason, setEndReason] = useState<'wrong' | 'left' | 'rejected' | 'offline' | null>(null);
-  const [unlockAll, setUnlockAll] = useState(false);
+  const [unlockAllSwitch, setUnlockAll] = useState(false);
+  /** Testing switches count only where they are shown (src/testing.ts). */
+  const unlockAll = TESTING && unlockAllSwitch;
   /** Classic boards: stars collected so far, and which color set the next game uses. */
   const [tierStars, setTierStars] = useState<Record<Size, number>>({ 3: 0, 4: 0, 5: 0 });
   const [tierPalette, setTierPalette] = useState<Record<Size, number>>({ 3: 0, 4: 0, 5: 0 });
@@ -207,7 +211,7 @@ function Game() {
       );
     }, []),
   );
-  const premium = testPremium || !!account.ent?.premium;
+  const premium = (TESTING && testPremium) || !!account.ent?.premium;
   /** Streak shields: held on the server with the streak (the old local count is only used offline). */
   const shownShields = account.connected ? (account.streak?.shields ?? 0) : shields;
 
@@ -333,15 +337,17 @@ function Game() {
   const today = localDay();
   const plusActive = !!account.ent?.plus_active;
   const cluesLeft = (plusActive ? CLUES_PER_DAY.plus : premium ? CLUES_PER_DAY.premium : CLUES_PER_DAY.free) - (clueDay.day === today ? clueDay.used : 0);
-  const endlessRunsLeft = premium ? Infinity : Math.max(0, FREE_ENDLESS_RUNS - (endlessDay.day === today ? endlessDay.runs : 0));
+  const endlessRunsLeft = premium || ENDLESS_UNLIMITED ? Infinity : Math.max(0, FREE_ENDLESS_RUNS - (endlessDay.day === today ? endlessDay.runs : 0));
 
   // ---- League (docs/league-backend-plan.md): the server keeps the board, the runs and the results ----
   const league = useLeague(account.connected ? account.userId : null);
   const leagueRunsLeft = league.board ? Math.max(0, LEAGUE_RUNS_PER_DAY - league.board.runsUsed) : 0;
   // The server decides who may play the League, so the League follows its Premium, not the
   // testing switch (with only the switch on, the server would refuse the run).
+  // For the closed test the League is open to everyone signed in (LEAGUE_NEEDS_PREMIUM, src/levels.ts).
   const serverPremium = !!account.ent?.premium;
-  const canPlayLeague = serverPremium && metaView.profile.signedIn && account.connected;
+  const leagueAllowed = serverPremium || !LEAGUE_NEEDS_PREMIUM;
+  const canPlayLeague = leagueAllowed && metaView.profile.signedIn && account.connected;
   // Your rank is kept by the server; this phone's copy (Me tab, history) follows it.
   const serverRank = league.board?.rank;
   if (serverRank && serverRank !== meta.league.rank) setMeta((m) => ({ ...m, league: { ...m.league, rank: serverRank } }));
@@ -416,6 +422,30 @@ function Game() {
   useEffect(() => {
     if (loaded) warmUpSounds(meta.settings.soundOnSilent);
   }, [loaded, meta.settings.soundOnSilent]);
+  // Music (src/music.ts): calm on the home screen and menus, its own track in puzzles, drums in Endless.
+  const inGame = phase !== 'home' && phase !== 'settings';
+  const musicTrack: Track | null = !loaded || !meta.settings.music ? null : !inGame ? 'chill' : run.kind === 'survival' ? 'drive' : 'focus';
+  useEffect(() => setMusic(musicTrack), [musicTrack]);
+
+  // Android back button / gesture. Open sheets close themselves first (src/Sheet.tsx). Settings and
+  // other tabs step back; a game or the app itself asks "are you sure?" first.
+  const [leaveAsk, setLeaveAsk] = useState<'app' | 'game' | null>(null);
+  const onBack = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    onBack.current = () => {
+      if (leaveAsk) setLeaveAsk(null);
+      else if (phase === 'settings') setPhase('home');
+      else if (phase === 'result') goHome();
+      else if (phase !== 'home') setLeaveAsk('game');
+      else if (tab !== 'play') setTab('play');
+      else setLeaveAsk('app');
+      return true;
+    };
+  });
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => onBack.current());
+    return () => sub.remove();
+  }, []);
   // A soft tick for each of the last five seconds of looking (Echo times itself, so it has none).
   const lookKind = def?.kind;
   useEffect(() => {
@@ -451,9 +481,15 @@ function Game() {
     const prev = prevTier(size);
     return unlockAll || !prev || tierStars[prev.size] >= prev.goal;
   };
-  /** Shapes/Twists need Premium; then the first opens after a 4 by 4 win, the rest after the previous level. */
-  const isUnlocked = (i: number) =>
-    unlockAll || (premium && (i === 0 ? tierStars[4] >= 1 : (best[LEVELS[i - 1].id] ?? 0) >= 1));
+  /**
+   * Shapes/Twists need Premium; then the first opens after a 4 by 4 win, the rest after the previous
+   * playable level. Coming soon games (src/levels.ts) never open.
+   */
+  const isUnlocked = (i: number) => {
+    if (COMING_SOON.has(LEVELS[i].id)) return false;
+    const prev = prevOpenLevel(i);
+    return unlockAll || ((premium || FREE_FOR_TEST.has(LEVELS[i].id)) && (prev < 0 ? tierStars[4] >= 1 : (best[LEVELS[prev].id] ?? 0) >= 1));
+  };
 
   function startRound(d: LevelDef, r: Run, prepared?: Round, startTurns?: number[]) {
     const rd = prepared ?? createRound(d);
@@ -502,7 +538,7 @@ function Game() {
     setGained(add);
     setStarWallet((w) => w + add);
     setBest((b) => ({ ...b, [id]: before + add }));
-    setJustOpenedLevel(before === 0 && add > 0 && idx < LEVELS.length - 1 && !unlockAll ? idx + 1 : null);
+    setJustOpenedLevel(before === 0 && add > 0 && nextOpenLevel(idx) >= 0 && !unlockAll ? nextOpenLevel(idx) : null);
   }
 
   const startLevel = (idx: number) =>
@@ -931,9 +967,6 @@ function Game() {
             endlessRunsLeft={endlessRunsLeft}
             trophies={meta.trophies}
             onOpenTrophies={() => showTab('me')}
-            signedIn={metaView.profile.signedIn}
-            needsName={needsName}
-            onSignIn={() => setSignInOpen(true)}
             daily={
               <DailyCard
                 connected={account.connected}
@@ -951,8 +984,8 @@ function Game() {
           <TabPane active={phase === 'home' && tab === 'league'}>
           <League
             meta={metaView}
-            premium={serverPremium}
-            premiumOnThisPhoneOnly={premium && !serverPremium}
+            premium={leagueAllowed}
+            premiumOnThisPhoneOnly={premium && !leagueAllowed}
             connected={account.connected}
             league={league}
             runsLeft={leagueRunsLeft}
@@ -1021,7 +1054,7 @@ function Game() {
               setTab('league');
               setPhase('home');
             }}
-            testing={{
+            testing={TESTING ? {
               unlockAll,
               onToggleUnlockAll: () => setUnlockAll((u) => !u),
               onTogglePremium: () => setPremium((v) => !v),
@@ -1036,7 +1069,7 @@ function Game() {
                 ? (product, type, refund) =>
                     account.testPurchase(product, type, refund).catch((e) => setNotice({ title: 'Test event failed', line: String(e.message ?? e) }))
                 : undefined,
-            }}
+            } : undefined}
           />
         )}
 
@@ -1376,7 +1409,7 @@ function Game() {
       </SafeAreaView>
 
       <Paywall
-        visible={paywallOpen}
+        visible={paywallOpen && PREMIUM_SHOWN}
         onClose={() => setPaywallOpen(false)}
         premium={premium}
         plusActive={!!account.ent?.plus_active}
@@ -1418,6 +1451,28 @@ function Game() {
         <Text style={[type.body, { fontSize: 16, lineHeight: 22, marginTop: 4 }]}>{notice?.line}</Text>
         <Block paint="red" label="OK" onPress={() => setNotice(null)} style={{ marginTop: 14 }} />
       </Sheet>
+      {/* Android back: "are you sure?" before leaving a game or the app. */}
+      <Sheet compact visible={!!leaveAsk} onClose={() => setLeaveAsk(null)} title={leaveAsk === 'app' ? 'Leave Twirly Tiles?' : 'Leave this game?'}>
+        <Text style={[type.body, { fontSize: 16, lineHeight: 22, marginTop: 4 }]}>
+          {leaveAsk === 'app'
+            ? 'Your progress is saved. Come back any time.'
+            : run.kind === 'survival'
+              ? 'Your run ends here. The rounds you cleared still count.'
+              : "This round won't count."}
+        </Text>
+        <Block paint="red" label={leaveAsk === 'app' ? 'Stay' : 'Keep playing'} onPress={() => setLeaveAsk(null)} style={{ marginTop: 14 }} />
+        <Block
+          paint="wood"
+          label="Leave"
+          onPress={() => {
+            const what = leaveAsk;
+            setLeaveAsk(null);
+            if (what === 'app') BackHandler.exitApp();
+            else goHome();
+          }}
+          style={{ marginTop: 10 }}
+        />
+      </Sheet>
       <WeeklyResults
         result={resultsQueue[0]?.kind === 'week' ? weekResultOf(resultsQueue[0]) : null}
         onWearTitle={(t) => setMeta((m) => ({ ...m, title: t }))}
@@ -1438,7 +1493,15 @@ function Game() {
           </View>
         )}
       </Sheet>
-      <Tutorial visible={!meta.tutorialDone} onDone={() => setMeta((m) => ({ ...m, tutorialDone: true }))} />
+      <Tutorial
+        visible={!meta.tutorialDone}
+        onDone={() => {
+          // Finished or skipped: straight to the home screen (also when replayed from Settings).
+          setMeta((m) => ({ ...m, tutorialDone: true }));
+          setPhase('home');
+          setTab('play');
+        }}
+      />
     </View>
   );
 }

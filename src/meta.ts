@@ -42,6 +42,8 @@ export type Meta = {
   settings: {
     haptics: boolean;
     sound: boolean;
+    /** Background music (src/music.ts). */
+    music: boolean;
     /** Play sounds even when the phone's silent switch is on. Off by default: silent means silent. */
     soundOnSilent: boolean;
     /** A different shape on every color, for color-blind players. */
@@ -63,6 +65,7 @@ export const DEFAULT_META: Meta = {
   settings: {
     haptics: true,
     sound: true,
+    music: true,
     soundOnSilent: false,
     symbols: false,
     notify: { weekStart: true, runsReminder: false, weekEnding: true, results: true },

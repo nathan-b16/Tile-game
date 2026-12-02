@@ -144,6 +144,41 @@ export const GROUPS: { title: string; ids: number[] }[] = [
   { title: 'Twists', ids: [5, 12, 6, 7, 13] },
 ];
 
+/**
+ * Games held back for now (closed test, decided 2026-12-02): Cubes, Triangles, Honeycomb, Mirror,
+ * Turned, Spot the Change. They show as a plain "Coming soon" row, with no name or picture, and
+ * can't be played. Remove an id here to bring that game back.
+ */
+export const COMING_SOON = new Set<number>([14, 10, 4, 6, 7, 13]);
+
+/**
+ * Premium games opened to everyone during the closed test, one update at a time (decided
+ * 2026-12-02). Add an id to open it: 8 Flower · 5 Flash · 12 Echo. They still unlock in order
+ * (Flower after a 4 by 4 win, then each after a star in the one before).
+ * docs/launch-day-preparation.md has the plan.
+ */
+export const FREE_FOR_TEST = new Set<number>([]);
+
+/** Endless without the 3-runs-a-day limit for everyone during the test (Premium always has it). */
+export const ENDLESS_UNLIMITED = false;
+
+/** The playable level before / after `idx` in LEVELS order, skipping Coming soon ones (-1: none). */
+export function prevOpenLevel(idx: number) {
+  for (let i = idx - 1; i >= 0; i--) if (!COMING_SOON.has(LEVELS[i].id)) return i;
+  return -1;
+}
+export function nextOpenLevel(idx: number) {
+  for (let i = idx + 1; i < LEVELS.length; i++) if (!COMING_SOON.has(LEVELS[i].id)) return i;
+  return -1;
+}
+
+/**
+ * Whether League Runs need Premium. Off for the closed test: everyone signed in can play.
+ * At launch set this to true AND run `update public.app_settings set league_needs_premium = true;`
+ * on the server (supabase/migrations/20261202000000_league_open.sql).
+ */
+export const LEAGUE_NEEDS_PREMIUM = false;
+
 // ---------- Classic boards: collect stars to open the next size ----------
 
 /**
@@ -175,10 +210,9 @@ export type Tier = {
 export const TIERS: Tier[] = [
   { size: 3, title: '3 by 3', goal: GAME_GOAL, seconds: 15, hints: 2, parSeconds: 25 },
   { size: 4, title: '4 by 4', goal: GAME_GOAL, seconds: 20, hints: 3, parSeconds: 45 },
-  { size: 5, title: '5 by 5', goal: GAME_GOAL, seconds: 25, hints: 4, parSeconds: 70 },
 ];
 
-/** A game on a classic board, in one of the color sets. Ids 103/104/105 keep them apart from levels. */
+/** A game on a classic board, in one of the color sets. Ids 103/104 keep them apart from levels. */
 export function tierDef(t: Tier, paletteIdx: number): LevelDef {
   const p = PALETTES[paletteIdx % PALETTES.length];
   return {

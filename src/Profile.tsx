@@ -9,6 +9,7 @@ import { NameEditor, nameProblem } from './SignIn';
 import { Sheet } from './Sheet';
 import { INK, LOOK, PAINT, WOOD } from './theme';
 import { Block, Carved, CrownIcon, StarIcon, TrophyIcon, type } from './ui';
+import { PREMIUM_SHOWN } from './Paywall';
 import { ChampionsCupTrophy } from './ChampionsCup';
 
 const RENAME_DAYS = 30;
@@ -95,7 +96,7 @@ export function Profile(p: Props) {
                 <Block paint="red" label="Sign in or create account" onPress={p.onSignIn} style={{ marginTop: 12 }} />
               </>
             )}
-            {!p.premium && (
+            {!p.premium && PREMIUM_SHOWN && (
               <Pressable onPress={p.onOpenPaywall} style={{ marginTop: 10 }}>
                 <Text style={[type.bold, { fontSize: 14, textDecorationLine: 'underline' }]}>Get Premium</Text>
               </Pressable>

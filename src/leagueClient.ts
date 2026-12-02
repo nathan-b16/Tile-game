@@ -3,7 +3,7 @@
 // every board; the board and results are read with database functions.
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { errorText, supabase } from './backend';
+import { callFunction, errorText, supabase } from './backend';
 import type { LevelDef, Round } from './game';
 import type { Rank } from './meta';
 
@@ -74,14 +74,7 @@ export type LeagueSubmit = {
 /** Call the `league` Edge Function; its own error message ("No League Runs left today…") wins. */
 async function invoke<T>(body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new Error('The League needs the internet.');
-  const { data, error } = await supabase.functions.invoke('league', { body });
-  if (error) {
-    const ctx = (error as { context?: { json?: () => Promise<{ error?: string }> } }).context;
-    const message = typeof ctx?.json === 'function' ? await ctx.json().then((j) => j?.error).catch(() => null) : null;
-    throw new Error(message || errorText(error));
-  }
-  if (data?.error) throw new Error(data.error);
-  return data as T;
+  return callFunction<T>('league', body);
 }
 
 export const leagueStart = (version?: string) => invoke<LeagueStart>({ action: 'start', version });

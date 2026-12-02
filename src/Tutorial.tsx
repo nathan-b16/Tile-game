@@ -73,15 +73,26 @@ export function Tutorial({ visible, onDone }: { visible: boolean; onDone: () => 
           {step === 'build' && (
             <>
               <Text style={[type.display, styles.big]}>Now build it</Text>
-              <Text style={[type.body, styles.line]}>{wrong ? 'Not quite. Keep turning, then check again.' : 'Tap a tile to turn it a quarter. Then tap Check.'}</Text>
+              <Text style={[type.body, styles.line]}>
+                {wrong ? "Not quite. Look at the pattern again, or skip and start playing." : 'Tap a tile to turn it a quarter. Then tap Check.'}
+              </Text>
               <Tray style={{ marginTop: 14 }}>
-                <Board def={DEF} tiles={round.tiles} turns={turns} width={180} keyPrefix={`t${id}b`} onRotate={(i) => setTurns((t) => t.map((v, j) => (j === i ? v + 1 : v)))} />
+                <Board
+                  def={DEF}
+                  tiles={round.tiles}
+                  turns={turns}
+                  width={180}
+                  keyPrefix={`t${id}b`}
+                  disabled={wrong}
+                  onRotate={(i) => setTurns((t) => t.map((v, j) => (j === i ? v + 1 : v)))}
+                />
               </Tray>
+              {/* After a wrong check the red button becomes Skip, straight to the home screen. */}
               <Block
                 paint="red"
                 size="lg"
-                label="Check"
-                onPress={() => (checkBoard(round, turns).every(Boolean) ? setStep('done') : setWrong(true))}
+                label={wrong ? 'Skip' : 'Check'}
+                onPress={wrong ? onDone : () => (checkBoard(round, turns).every(Boolean) ? setStep('done') : setWrong(true))}
                 style={styles.btn}
               />
               {wrong && <Block paint="wood" label="Show the pattern again" onPress={again} style={{ marginTop: 10, alignSelf: 'stretch' }} />}

@@ -1,4 +1,4 @@
-import { ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { ComponentRef, ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PaneActive, Portal } from './KeepAlive';
 import { MAX_WIDTH, useFit } from './layout';
@@ -106,20 +106,28 @@ export function Sheet({
     return () => sub.remove();
   }, [persistent, shown, api]);
 
-  // Keyboard height while it's open. Android draws apps edge to edge now, so it no longer shrinks
-  // the window for the keyboard: on both platforms the drawer lifts itself above it.
-  const [keyboard, setKeyboard] = useState(0);
+  // How much of the drawer the keyboard covers. Sometimes the window already shrinks for the
+  // keyboard (Android pop-up windows), sometimes it doesn't (the edge-to-edge main window, iPhone):
+  // so measure where the drawer's area ends and where the keyboard starts, and lift only by the overlap.
+  const fillRef = useRef<ComponentRef<typeof View>>(null);
+  const [kbTop, setKbTop] = useState<number | null>(null);
+  const [areaBottom, setAreaBottom] = useState(0);
+  const measure = () => fillRef.current?.measureInWindow((_x: number, y: number, _w: number, height: number) => setAreaBottom(y + height));
   useEffect(() => {
     if (!shown || Platform.OS === 'web') return;
     const ios = Platform.OS === 'ios';
-    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setKeyboard(e.endCoordinates.height));
-    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(0));
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      setKbTop(e.endCoordinates.screenY);
+      measure();
+    });
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKbTop(null));
     return () => {
       show.remove();
       hide.remove();
-      setKeyboard(0);
+      setKbTop(null);
     };
   }, [shown]);
+  const keyboard = kbTop === null || areaBottom === 0 ? 0 : Math.max(0, Math.round(areaBottom - kbTop));
 
   const backdrop = ty.interpolate({ inputRange: [0, sheetH], outputRange: [1, 0], extrapolate: 'clamp' });
 
@@ -127,6 +135,8 @@ export function Sheet({
   // shorter if needed so its top stays below the status bar.
   const body = (
       <View
+        ref={fillRef}
+        onLayout={measure}
         style={[styles.fill, keyboard > 0 && { paddingBottom: keyboard, paddingTop: insets.top }, persistent && [StyleSheet.absoluteFill, !shown && styles.hidden]]}
         pointerEvents={shown ? 'auto' : 'none'}
       >

@@ -2,6 +2,7 @@ import { ReactNode, useContext, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { enterDelay } from './Board';
 import { PaneActive } from './KeepAlive';
+import { TESTING } from './testing';
 import type { ColorName } from './game';
 import { useFit } from './layout';
 import { ANIMATIONS, AnimationId, BANNERS, BannerId, Equipped, MAX_SHIELDS, Owned, SHIELD_STARS, WOODS, WoodId } from './skins';
@@ -9,6 +10,7 @@ import { INK } from './theme';
 import { Tile } from './Tile';
 import { Banner } from './banners';
 import { BackIcon, Block, Carved, CrownIcon, HammerIcon, LockIcon, ShieldIcon, StarIcon, type } from './ui';
+import { PREMIUM_SHOWN } from './Paywall';
 
 type Props = {
   premium: boolean;
@@ -74,11 +76,22 @@ export function Workshop(p: Props) {
         {!p.premium ? (
           <View style={styles.locked}>
             <LockIcon size={34} />
-            <Text style={[type.display, styles.lockedTitle]}>The Workshop is for Premium players</Text>
-            <Text style={[type.body, styles.lockedLine]}>
-              Premium opens Shapes, Twists and the Workshop, where you spend the stars and crowns you earn on new woods, tile animations and banners.
-            </Text>
-            <Block paint="wood" label="Turn on Premium (testing)" onPress={p.onTogglePremium} style={{ marginTop: 18 }} />
+            {PREMIUM_SHOWN ? (
+              <>
+                <Text style={[type.display, styles.lockedTitle]}>The Workshop is for Premium players</Text>
+                <Text style={[type.body, styles.lockedLine]}>
+                  Premium opens Shapes, Twists and the Workshop, where you spend the stars and crowns you earn on new woods, tile animations and banners.
+                </Text>
+                <Block paint="red" label="See Premium" onPress={p.onOpenPaywall} style={{ marginTop: 18 }} />
+              </>
+            ) : (
+              <>
+                <Text style={[type.display, styles.lockedTitle]}>The Workshop is coming soon</Text>
+                <Text style={[type.body, styles.lockedLine]}>
+                  {"Soon you'll spend the stars and crowns you earn here on new woods, tile animations and banners. Keep collecting!"}
+                </Text>
+              </>
+            )}
           </View>
         ) : (
           <>
@@ -209,7 +222,8 @@ export function Workshop(p: Props) {
           </>
         )}
 
-        {/* Testing only: remove before release */}
+        {/* Testing switches: development and preview builds only (src/testing.ts) */}
+        {TESTING && (
         <View style={styles.testing}>
           <Text style={[type.body, { fontSize: 13, textAlign: 'center' }]}>Testing</Text>
           <View style={styles.testRow}>
@@ -219,6 +233,7 @@ export function Workshop(p: Props) {
             <TestButton label={p.premium ? 'Premium off' : 'Premium on'} onPress={p.onTogglePremium} />
           </View>
         </View>
+        )}
       </ScrollView>
     </View>
   );

@@ -3,7 +3,7 @@
 import type { RealtimeChannel, Session } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { errorText, supabase } from './backend';
+import { callFunction, errorText, supabase } from './backend';
 import { utcDayString } from './daily';
 import type { LevelDef, Round } from './game';
 import { normalizeSave, Save } from './storage';
@@ -282,10 +282,7 @@ export function useAccount(onGift: (gifts: Gift[]) => void) {
 
   /** TEST ONLY until RevenueCat is connected: the server pretends a store purchase happened. */
   async function testPurchase(product: Product, type?: string, refund?: boolean) {
-    if (!supabase) throw new Error('Offline');
-    const { data, error } = await supabase.functions.invoke('test-purchase', { body: { product, type, refund } });
-    if (error) throw new Error(errorText(error));
-    if (data?.error) throw new Error(data.error);
+    await callFunction('test-purchase', { product, type, refund });
     await refresh();
   }
 
@@ -294,19 +291,12 @@ export function useAccount(onGift: (gifts: Gift[]) => void) {
   /** Today's board. Opening it starts the server's clock (one scored try per day). */
   async function getDaily(): Promise<DailyBoard> {
     if (!supabase) throw new Error('The Daily puzzle needs the internet.');
-    const { data, error } = await supabase.functions.invoke('daily', { body: { action: 'get' } });
-    if (error) throw new Error(errorText(error));
-    if (data?.error) throw new Error(data.error);
-    return data as DailyBoard;
+    return callFunction<DailyBoard>('daily', { action: 'get' });
   }
 
   /** Send the finished board; the server checks it and updates the streak. */
   async function submitDaily(turns: number[], buildMs: number): Promise<DailySubmit> {
-    if (!supabase) throw new Error('Offline');
-    const { data, error } = await supabase.functions.invoke('daily', { body: { action: 'submit', turns, buildMs } });
-    if (error) throw new Error(errorText(error));
-    if (data?.error) throw new Error(data.error);
-    const r = data as DailySubmit;
+    const r = await callFunction<DailySubmit>('daily', { action: 'submit', turns, buildMs });
     setState((s) => ({
       ...s,
       dailyToday: { correct: r.correct, total: r.total, ms: r.ms, stars: r.stars },

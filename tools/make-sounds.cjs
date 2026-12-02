@@ -69,11 +69,40 @@ function woodClick(b, t0, pitch, amp = 1, seed = 11) {
 }
 
 /** A marimba note: a soft strike, the pitch, and two quickly fading overtones. */
-function marimba(b, t0, freq, amp = 1, tau = 0.3, attack = 0.0015) {
+function marimba(b, t0, freq, amp = 1, tau = 0.3, attack = 0.003) {
+  // Soft mallet: a round fundamental, one gentle overtone, a whisper of strike. Nothing shrill.
   sine(b, t0, freq, 1.0 * amp, tau, attack);
-  sine(b, t0, freq * 4, 0.3 * amp, tau * 0.18, attack);
-  if (freq * 9.9 < 12000) sine(b, t0, freq * 9.9, 0.08 * amp, tau * 0.07, attack);
-  click(b, t0, 0.12 * amp, 0.003, 3000, 1.5, 7 + Math.round(freq));
+  sine(b, t0, freq * 2, 0.12 * amp, tau * 0.3, attack);
+  sine(b, t0, freq * 4, 0.1 * amp, tau * 0.12, attack);
+  click(b, t0, 0.04 * amp, 0.002, 1500, 1.2, 7 + Math.round(freq));
+}
+
+/**
+ * A tile turning: a short airy swish while it spins, landing on a soft wooden "tok" at `land`
+ * seconds, the moment the tile reaches its new place (src/Tile.tsx: the turn passes its target
+ * about 85 ms in; phones start a sound ~15 ms late, so the tok is placed a little earlier).
+ */
+function flip(b, pitch, seed, land = 0.07) {
+  const rand = noise(seed);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < b.length; i++) {
+    const t = i / SR;
+    if (t > land + 0.04) break;
+    // The swish rises toward the landing and stops there; its pitch climbs as the tile speeds up.
+    const env = t < land ? (t / land) ** 2 : Math.exp(-(t - land) / 0.008);
+    const center = (600 + 900 * Math.min(1, t / land)) * pitch;
+    const w0 = (2 * Math.PI * center) / SR;
+    const alpha = Math.sin(w0) / (2 * 1.4);
+    const [b0, b2, a0, a1, a2] = [alpha, -alpha, 1 + alpha, -2 * Math.cos(w0), 1 - alpha];
+    const x = rand();
+    const y = (b0 * x + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    b[i] += 0.35 * y * env;
+  }
+  // The landing: a muted wooden tok (low and round, short).
+  sine(b, land, 380 * pitch, 0.5, 0.03, 0.0015);
+  sine(b, land, 760 * pitch, 0.12, 0.012, 0.0015);
+  click(b, land, 0.18, 0.003, 1100 * pitch, 1.2, seed + 5);
 }
 
 /** A small bell: four inharmonic partials that ring for a while. */
@@ -95,23 +124,23 @@ const SCALE = [N.C5, N.D5, N.E5, N.G5, N.A5, N.C6, N.D6, N.E6, N.G6, N.A6];
 // ---- The sounds ----
 // Each: [name, seconds, peak level 0-1, how it's built, what it's for]
 const SOUNDS = [
-  ['turn1', 0.12, 0.7, (b) => woodClick(b, 0, 0.9, 1, 11), 'A tile turns (low variant)'],
-  ['turn2', 0.12, 0.7, (b) => woodClick(b, 0, 1.0, 1, 12), 'A tile turns (middle variant)'],
-  ['turn3', 0.12, 0.7, (b) => woodClick(b, 0, 1.12, 1, 13), 'A tile turns (high variant)'],
-  ['check', 0.18, 0.75, (b) => { woodClick(b, 0, 0.75, 1, 21); sine(b, 0, 160, 0.5, 0.08, 0.001); }, 'You tap Check'],
-  ...SCALE.map((f, i) => [`right${i}`, 0.42, 0.6, (b) => marimba(b, 0, f, 1, 0.25), `A right tile in the check wave, note ${i + 1} of 10 up the scale`]),
-  ['wrong', 0.22, 0.7, (b) => knock(b, 0), 'A wrong tile in the check wave'],
-  ['perfect', 1.2, 0.75, (b) => {
+  ['turn1', 0.2, 0.42, (b) => flip(b, 0.92, 11), 'A tile turns (low variant)'],
+  ['turn2', 0.2, 0.42, (b) => flip(b, 1.0, 12), 'A tile turns (middle variant)'],
+  ['turn3', 0.2, 0.42, (b) => flip(b, 1.08, 13), 'A tile turns (high variant)'],
+  ['check', 0.2, 0.5, (b) => { sine(b, 0, 260, 0.7, 0.05, 0.002); sine(b, 0, 130, 0.5, 0.07, 0.002); click(b, 0, 0.15, 0.003, 900, 1.2, 21); }, 'You tap Check'],
+  ...SCALE.map((f, i) => [`right${i}`, 0.42, 0.45, (b) => marimba(b, 0, f, 1, 0.25), `A right tile in the check wave, note ${i + 1} of 10 up the scale`]),
+  ['wrong', 0.22, 0.5, (b) => knock(b, 0), 'A wrong tile in the check wave'],
+  ['perfect', 1.2, 0.6, (b) => {
     [N.C5, N.E5, N.G5, N.C6, N.E6].forEach((f, i) => marimba(b, i * 0.07, f, 1, i === 4 ? 0.6 : 0.3));
     sine(b, 0.28, 2093, 0.08, 0.5, 0.01);
     sine(b, 0.28, 2099, 0.08, 0.5, 0.01); // two almost equal pitches shimmer against each other
   }, 'A perfect board'],
-  ['star1', 0.5, 0.6, (b) => marimba(b, 0, N.E5, 1, 0.35), 'First star'],
-  ['star2', 0.5, 0.6, (b) => marimba(b, 0, N.G5, 1, 0.35), 'Second star'],
-  ['star3', 0.6, 0.65, (b) => { marimba(b, 0, N.C6, 1, 0.4); marimba(b, 0, N.E6, 0.4, 0.4); }, 'Third star'],
+  ['star1', 0.5, 0.5, (b) => marimba(b, 0, N.E5, 1, 0.35), 'First star'],
+  ['star2', 0.5, 0.5, (b) => marimba(b, 0, N.G5, 1, 0.35), 'Second star'],
+  ['star3', 0.6, 0.55, (b) => { marimba(b, 0, N.C6, 1, 0.4); marimba(b, 0, N.E6, 0.4, 0.4); }, 'Third star'],
   ['nearMiss', 0.7, 0.5, (b) => { marimba(b, 0, N.A5, 0.9, 0.3); marimba(b, 0.16, N.G5, 0.7, 0.3); }, 'One tile away: a soft sigh'],
-  ['tap', 0.06, 0.35, (b) => woodClick(b, 0, 1.5, 1, 31), 'A button tap'],
-  ['tick', 0.06, 0.4, (b) => { click(b, 0, 1, 0.006, 2600, 3, 41); sine(b, 0, 1800, 0.5, 0.01, 0.0005); }, 'Countdown tick (last seconds)'],
+  ['tap', 0.07, 0.32, (b) => { sine(b, 0, 620, 0.6, 0.015, 0.001); click(b, 0, 0.2, 0.002, 1400, 1.2, 31); }, 'A button tap'],
+  ['tick', 0.08, 0.35, (b) => { sine(b, 0, 990, 0.6, 0.02, 0.001); sine(b, 0, 495, 0.25, 0.02, 0.001); }, 'Countdown tick (last seconds)'],
   ['shield', 1.0, 0.65, (b) => {
     woodClick(b, 0, 0.6, 0.3, 51);
     [N.C5, N.E5, N.G5].forEach((f, i) => marimba(b, i * 0.11, f, 0.9, 0.45, 0.006));

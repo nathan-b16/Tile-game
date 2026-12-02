@@ -43,6 +43,18 @@ type Props = {
  * Purchases are test purchases (no store, no money) until RevenueCat and the stores are
  * connected (docs/accounts-and-payments-plan.md).
  */
+/**
+ * Purchases aren't connected to Google Play / the App Store yet (closed test, decided 2026-12-02):
+ * the plans show, but their buttons say Coming soon. Set to true once store billing is in.
+ */
+export const PURCHASES_OPEN = false;
+
+/**
+ * Whether Premium shows anywhere: this page, and every "Get Premium" / "Compare plans" / "Restore"
+ * button. Off for the closed test (decided 2026-12-02): Premium-only parts say "Coming soon" instead.
+ */
+export const PREMIUM_SHOWN = false;
+
 export function Paywall({ visible, onClose, premium, plusActive, connected, onBuy, onRestore }: Props) {
   const [done, setDone] = useState<null | 'premium' | 'plus' | 'restored' | 'none'>(null);
   const [busy, setBusy] = useState<Product | 'restore' | null>(null);
@@ -104,8 +116,8 @@ export function Paywall({ visible, onClose, premium, plusActive, connected, onBu
                 <Text style={[type.body, styles.planLine]}>One-time purchase, yours forever. Launch-week price.</Text>
                 <Block
                   paint="red"
-                  label={premium ? 'You have Premium' : busy === 'premium_lifetime' ? 'Buying…' : 'Get Premium'}
-                  disabled={premium || !!busy}
+                  label={premium ? 'You have Premium' : !PURCHASES_OPEN ? 'Coming soon' : busy === 'premium_lifetime' ? 'Buying…' : 'Get Premium'}
+                  disabled={premium || !!busy || !PURCHASES_OPEN}
                   onPress={() => buy('premium_lifetime')}
                   style={{ marginTop: 10 }}
                 />
@@ -140,13 +152,14 @@ export function Paywall({ visible, onClose, premium, plusActive, connected, onBu
                 </Text>
                 <Block
                   paint="yellow"
-                  label={plusActive ? 'You have Premium Plus' : busy === period ? 'Subscribing…' : `Get Premium Plus ${period === 'plus_yearly' ? 'yearly' : 'monthly'}`}
-                  disabled={plusActive || !!busy}
+                  label={plusActive ? 'You have Premium Plus' : !PURCHASES_OPEN ? 'Coming soon' : busy === period ? 'Subscribing…' : `Get Premium Plus ${period === 'plus_yearly' ? 'yearly' : 'monthly'}`}
+                  disabled={plusActive || !!busy || !PURCHASES_OPEN}
                   onPress={() => buy(period)}
                   style={{ marginTop: 10 }}
                 />
               </View>
 
+              {!PURCHASES_OPEN && <Text style={[type.body, styles.line]}>Premium opens for purchase at launch.</Text>}
               {busy && <ActivityIndicator color={INK.main} style={{ marginTop: 12 }} />}
               {error && <Text style={[type.bold, styles.line, { color: PAINT.red.face }]}>{error}</Text>}
               {done === 'none' && <Text style={[type.body, styles.line]}>No purchases found for this account.</Text>}

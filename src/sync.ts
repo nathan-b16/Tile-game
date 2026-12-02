@@ -56,7 +56,8 @@ export function mergeSaves(local: Save, cloud: Save, mode: 'join' | 'update' = '
       banners: union(local.owned.banners, cloud.owned.banners),
     },
     equipped: local.equipped,
-    premium: local.premium || cloud.premium,
+    // The Premium testing switch belongs to this phone; real Premium comes from the server.
+    premium: local.premium,
     clueDay: laterDay(local.clueDay, cloud.clueDay, (d) => d.used),
     endlessDay: laterDay(local.endlessDay, cloud.endlessDay, (d) => d.runs),
     meta: {
@@ -67,7 +68,7 @@ export function mergeSaves(local: Save, cloud: Save, mode: 'join' | 'update' = '
       title: lm.title ?? cm.title,
       history: unionBy(lm.history, cm.history, (h) => h.week).sort((x, y) => x.week - y.week),
       tutorialDone: lm.tutorialDone || cm.tutorialDone,
-      purchasedPremium: lm.purchasedPremium || cm.purchasedPremium,
+      purchasedPremium: lm.purchasedPremium,
     },
   };
 }

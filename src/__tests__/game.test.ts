@@ -79,7 +79,7 @@ describe('createRound', () => {
 
 describe('seeded rounds', () => {
   test('the same seed builds exactly the same round', () => {
-    const def = tierDef(TIERS[2], 1);
+    const def = tierDef(TIERS[1], 1);
     expect(createRound(def, 12345)).toEqual(createRound(def, 12345));
   });
 

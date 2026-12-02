@@ -1,0 +1,10 @@
+# Cloudflare Pages redirects. The website's purchase pages stay hidden until Premium goes on sale
+# (docs/launch-day-preparation.md): they send visitors to the home page for now.
+/premium        /  302
+/premium.html   /  302
+/success        /  302
+/success.html   /  302
+/refunds        /  302
+/refunds.html   /  302
+/account        /  302
+/account.html   /  302
