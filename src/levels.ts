@@ -7,6 +7,8 @@ const PRIMARY: ColorName[] = SCHEMES3[0].colors;
 
 /** Stars to collect in each game (every Classic board, Shape and Twist). After that it's for fun. */
 export const GAME_GOAL = 50;
+/** Stars a round needs before the game moves on to new colors; below that you play the same colors again. */
+export const NEXT_ROUND_STARS = 2;
 
 /**
  * Shapes and Twists. Each is a collection of rounds: every round adds its stars, up to GAME_GOAL.

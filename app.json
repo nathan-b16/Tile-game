@@ -12,7 +12,7 @@
     "android": {
       "package": "com.twirlytiles.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#E6C089",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -20,7 +20,10 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.MODIFY_AUDIO_SETTINGS"
-      ]
+      ],
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -35,13 +38,17 @@
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "extra": {
       "eas": {
         "projectId": "19d18953-6b74-4aa2-b4b8-92060e57457e"
       }
     },
-    "owner": "raijinx"
+    "owner": "raijinx",
+    "updates": {
+      "url": "https://u.expo.dev/19d18953-6b74-4aa2-b4b8-92060e57457e"
+    }
   }
 }

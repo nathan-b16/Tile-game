@@ -38,6 +38,8 @@ export function RankBadge({ rank, size = 22 }: { rank: Rank; size?: number }) {
 type Props = {
   meta: Meta;
   premium: boolean;
+  /** Premium is on only through the testing switch: the server doesn't see it. */
+  premiumOnThisPhoneOnly?: boolean;
   /** The backend is set up and this phone has a session (guest or account). */
   connected: boolean;
   league: LeagueData;
@@ -54,7 +56,7 @@ type Props = {
 type View_ = 'week' | 'cup' | 'fame' | 'rules';
 
 /** League tab: rank + division, last week's podium, runs left, standings, Cup, Hall of Fame, rules. */
-export function League({ meta, premium, connected, league, runsLeft, busy, onStartRun, onOpenPaywall, onOpenSignIn, onIntroSeen }: Props) {
+export function League({ meta, premium, premiumOnThisPhoneOnly, connected, league, runsLeft, busy, onStartRun, onOpenPaywall, onOpenSignIn, onIntroSeen }: Props) {
   const [view, setView] = useState<View_>('week');
   const [card, setCard] = useState<Standing | null>(null);
   const [introOpen, setIntroOpen] = useState(false);
@@ -165,7 +167,11 @@ export function League({ meta, premium, connected, league, runsLeft, busy, onSta
                     <LockIcon size={20} />
                     <Text style={[type.bold, styles.lockTitle]}>Playing the League is Premium</Text>
                   </View>
-                  <Text style={[type.body, styles.note]}>{"You can watch this week's standings. Premium lets you play 3 runs a day and climb the ranks."}</Text>
+                  <Text style={[type.body, styles.note]}>
+                    {premiumOnThisPhoneOnly
+                      ? 'Premium is on only on this phone (the testing switch). The League checks Premium on the server, so this account needs real Premium to play.'
+                      : "You can watch this week's standings. Premium lets you play 3 runs a day and climb the ranks."}
+                  </Text>
                   <Block paint="red" label="Get Premium to play" onPress={onOpenPaywall} style={{ marginTop: 10 }} />
                 </>
               )}

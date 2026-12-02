@@ -16,6 +16,7 @@ import { AnimationId, applySkin, BannerId, CLUES_PER_DAY, DEFAULT_EQUIPPED, DEFA
 import { EMPTY_SAVE, localDay, loadSave, Save, writeSave } from './src/storage';
 import { DailySubmit, Gift, planText, Product, useAccount } from './src/account';
 import { DailyCard } from './src/DailyCard';
+import { Confetti } from './src/Confetti';
 import { DailyResultView } from './src/DailyResult';
 import { mergeSaves } from './src/sync';
 import { Sheet } from './src/Sheet';
@@ -36,7 +37,7 @@ import { Tutorial } from './src/Tutorial';
 import { WeeklyResults, WeekResult } from './src/WeeklyResults';
 import { Workshop } from './src/Workshop';
 import { fitBoard, MAX_WIDTH, useFit } from './src/layout';
-import { ENDLESS, EndlessMode, GAME_GOAL, levelDef, LEVELS, PALETTES, survivalDef, tierDef, TIERS } from './src/levels';
+import { ENDLESS, EndlessMode, GAME_GOAL, levelDef, NEXT_ROUND_STARS, LEVELS, PALETTES, survivalDef, tierDef, TIERS } from './src/levels';
 import { randomSchemeIndex, schemesFor } from './src/palettes';
 import { LOOK, PAINT, WOOD } from './src/theme';
 import { BackIcon, Block, BulbIcon, Groove, Stars, Tray, type, WoodGrain } from './src/ui';
@@ -101,6 +102,8 @@ function Game() {
   const [cluesUsedGame, setCluesUsedGame] = useState(0);
   const [memorizeStart, setMemorizeStart] = useState(0);
   const [now, setNow] = useState(0);
+  /** Confetti for a perfect round: the game it was earned in (only that result screen shows it). */
+  const [confettiGame, setConfettiGame] = useState(-1);
   const [playStart, setPlayStart] = useState(0);
   const [playTime, setPlayTime] = useState(0);
   const [results, setResults] = useState<boolean[] | null>(null);
@@ -335,7 +338,10 @@ function Game() {
   // ---- League (docs/league-backend-plan.md): the server keeps the board, the runs and the results ----
   const league = useLeague(account.connected ? account.userId : null);
   const leagueRunsLeft = league.board ? Math.max(0, LEAGUE_RUNS_PER_DAY - league.board.runsUsed) : 0;
-  const canPlayLeague = premium && metaView.profile.signedIn && account.connected;
+  // The server decides who may play the League, so the League follows its Premium, not the
+  // testing switch (with only the switch on, the server would refuse the run).
+  const serverPremium = !!account.ent?.premium;
+  const canPlayLeague = serverPremium && metaView.profile.signedIn && account.connected;
   // Your rank is kept by the server; this phone's copy (Me tab, history) follows it.
   const serverRank = league.board?.rank;
   if (serverRank && serverRank !== meta.league.rank) setMeta((m) => ({ ...m, league: { ...m.league, rank: serverRank } }));
@@ -487,9 +493,12 @@ function Game() {
     const id = LEVELS[idx].id;
     const before = best[id] ?? 0;
     const add = Math.max(0, Math.min(s, GAME_GOAL - before));
-    // The round is finished: the next round of this level gets a different color set.
-    const count = schemesFor(LEVELS[idx].palette.length).length;
-    setLevelScheme((m) => ({ ...m, [id]: randomSchemeIndex(m[id] ?? 0, Math.random, count) }));
+    // A good round (NEXT_ROUND_STARS or more) moves this level on to a different color set;
+    // otherwise the player tries the same colors again.
+    if (s >= NEXT_ROUND_STARS) {
+      const count = schemesFor(LEVELS[idx].palette.length).length;
+      setLevelScheme((m) => ({ ...m, [id]: randomSchemeIndex(m[id] ?? 0, Math.random, count) }));
+    }
     setGained(add);
     setStarWallet((w) => w + add);
     setBest((b) => ({ ...b, [id]: before + add }));
@@ -785,8 +794,8 @@ function Game() {
       setGained(add);
       setTierStars((t) => ({ ...t, [run.size]: after }));
       setStarWallet((w) => w + add);
-      // Every round moves on to the next color set for this board.
-      setTierPalette((p) => ({ ...p, [run.size]: (p[run.size] + 1) % PALETTES.length }));
+      // A good round moves on to the next color set for this board; otherwise the same colors again.
+      if (s >= NEXT_ROUND_STARS) setTierPalette((p) => ({ ...p, [run.size]: (p[run.size] + 1) % PALETTES.length }));
       const next = TIERS[TIERS.indexOf(tier) + 1];
       setJustOpened(next && before < tier.goal && after >= tier.goal ? next.size : null);
     } else {
@@ -884,9 +893,13 @@ function Game() {
    */
   function playAfterWave() {
     if (run.kind === 'survival' || (def?.kind === 'echo' && echoOutcome === 'next')) return;
+    if (stars === 3) setConfettiGame(gameId);
     resultSounds(correctCount, total, stars).forEach((s) => (s.after ? setTimeout(() => playSound(s.name), s.after) : playSound(s.name)));
   }
   const allCorrect = correctCount === total;
+  // Classic, Shapes and Twists: new colors after a good round, otherwise the same ones again.
+  const movedOn = stars >= NEXT_ROUND_STARS;
+  const roundLabel = movedOn ? 'Next round' : 'Play again';
   const hintsUsed = cluesUsedGame;
 
   return (
@@ -938,7 +951,8 @@ function Game() {
           <TabPane active={phase === 'home' && tab === 'league'}>
           <League
             meta={metaView}
-            premium={premium}
+            premium={serverPremium}
+            premiumOnThisPhoneOnly={premium && !serverPremium}
             connected={account.connected}
             league={league}
             runsLeft={leagueRunsLeft}
@@ -1188,6 +1202,7 @@ function Game() {
                     collected={tierStars[run.size]}
                     gained={gained}
                     nextColors={PALETTES[tierPalette[run.size]].name}
+                    retry={!movedOn}
                     opened={justOpened}
                     parSeconds={def.parSeconds}
                   />
@@ -1206,7 +1221,7 @@ function Game() {
                           ? `All ${total} tiles in a row.`
                           : `You repeated ${echoStep - 1} of ${total} tiles.${stars === 0 ? ` Reach ${Math.ceil(total / 2)} to earn stars.` : ''}${stars > 0 && stars < 3 ? ` All ${total} for three stars.` : ''}`}
                       </Text>
-                      <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} />
+                      <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} retry={!movedOn} />
                     </>
                   )
                 ) : run.kind === 'level' && def.kind === 'spot' ? (
@@ -1222,7 +1237,7 @@ function Game() {
                       {stars === 0 ? ' Find every change with at most one slip to earn stars.' : ''}
                       {stars > 0 && stars < 3 ? ` For three stars: all right, under ${def.parSeconds} seconds.` : ''}
                     </Text>
-                    <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} />
+                    <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} retry={!movedOn} />
                   </>
                 ) : run.kind === 'level' ? (
                   <>
@@ -1236,7 +1251,7 @@ function Game() {
                       {stars === 0 ? ' Get 3 out of 4 right to earn stars.' : ''}
                       {stars > 0 && stars < 3 ? ` For three stars: all right, no hints, under ${def.parSeconds} seconds.` : ''}
                     </Text>
-                    <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} />
+                    <GameProgress title={def.title} collected={best[def.id] ?? 0} gained={gained} opened={justOpenedLevel === null ? null : LEVELS[justOpenedLevel].title} nextColors={null} retry={!movedOn} />
                   </>
                 ) : (
                   <>
@@ -1298,22 +1313,22 @@ function Game() {
                   ) : run.kind === 'tier' ? (
                     justOpened ? (
                       <>
-                        <Block paint="wood" label="Next round" onPress={() => startTier(run.size)} style={{ flex: 1 }} />
+                        <Block paint="wood" label={roundLabel} onPress={() => startTier(run.size)} style={{ flex: 1 }} />
                         <Block paint="red" label={`Play ${tierOf(justOpened).title}`} onPress={() => startTier(justOpened)} style={{ flex: 1 }} />
                       </>
                     ) : (
-                      <Block paint="red" label="Next round" onPress={() => startTier(run.size)} style={{ flex: 1 }} />
+                      <Block paint="red" label={roundLabel} onPress={() => startTier(run.size)} style={{ flex: 1 }} />
                     )
                   ) : run.kind === 'level' && def.kind === 'echo' && echoOutcome === 'next' ? (
                     <Block paint="red" label="Next step" onPress={() => startEcho(run.idx, echoStep + 1, round)} style={{ flex: 1 }} />
                   ) : run.kind === 'level' ? (
                     justOpenedLevel !== null ? (
                       <>
-                        <Block paint="wood" label="Next round" onPress={() => startLevel(run.idx)} style={{ flex: 1 }} />
+                        <Block paint="wood" label={roundLabel} onPress={() => startLevel(run.idx)} style={{ flex: 1 }} />
                         <Block paint="red" label={`Play ${LEVELS[justOpenedLevel].title}`} onPress={() => startLevel(justOpenedLevel)} style={{ flex: 1 }} />
                       </>
                     ) : (
-                      <Block paint="red" label="Next round" onPress={() => startLevel(run.idx)} style={{ flex: 1 }} />
+                      <Block paint="red" label={roundLabel} onPress={() => startLevel(run.idx)} style={{ flex: 1 }} />
                     )
                   ) : !endReason && run.mode === 'league' ? (
                     // The next board comes from the server, once it has checked this one.
@@ -1346,6 +1361,7 @@ function Game() {
                 </View>
               </ScrollView>
             )}
+            {phase === 'result' && confettiGame === gameId && <Confetti key={gameId} />}
           </View>
         )}
 
@@ -1440,6 +1456,7 @@ function TierResult(p: {
   nextColors: string;
   opened: Size | null;
   parSeconds: number;
+  retry: boolean;
 }) {
   const tier = tierOf(p.size);
   return (
@@ -1461,6 +1478,7 @@ function TierResult(p: {
         gained={p.gained}
         opened={p.opened ? tierOf(p.opened).title : null}
         nextColors={p.nextColors}
+        retry={p.retry}
       />
     </>
   );
@@ -1477,7 +1495,7 @@ function RunClock({ base, since }: { base: number; since: number }) {
 }
 
 /** A game's star collection after a round: "Flower: 23 of 50 stars", what opened, or "for fun". */
-function GameProgress(p: { title: string; collected: number; gained: number; opened: string | null; nextColors: string | null; goal?: number }) {
+function GameProgress(p: { title: string; collected: number; gained: number; opened: string | null; nextColors: string | null; retry?: boolean; goal?: number }) {
   const goal = p.goal ?? GAME_GOAL;
   const shown = Math.min(p.collected, goal);
   const full = shown >= goal;
@@ -1496,6 +1514,8 @@ function GameProgress(p: { title: string; collected: number; gained: number; ope
         <Text style={[type.body, { fontSize: 13, marginTop: 6 }]}>
           {p.gained > 0 ? 'All stars collected! From now on, play just for fun.' : 'All stars collected. Playing for fun.'}
         </Text>
+      ) : p.retry ? (
+        <Text style={[type.body, { fontSize: 13, marginTop: 6 }]}>Earn {NEXT_ROUND_STARS} stars to move on to new colors.</Text>
       ) : p.nextColors ? (
         <Text style={[type.body, { fontSize: 13, marginTop: 6 }]}>Next round uses {p.nextColors} colors.</Text>
       ) : null}

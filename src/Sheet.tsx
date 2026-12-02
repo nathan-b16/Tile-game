@@ -1,5 +1,5 @@
 import { ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, BackHandler, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PaneActive, Portal } from './KeepAlive';
 import { MAX_WIDTH, useFit } from './layout';
 import { WOOD } from './theme';
@@ -106,14 +106,28 @@ export function Sheet({
     return () => sub.remove();
   }, [persistent, shown, api]);
 
+  // Keyboard height while it's open. Android draws apps edge to edge now, so it no longer shrinks
+  // the window for the keyboard: on both platforms the drawer lifts itself above it.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    if (!shown || Platform.OS === 'web') return;
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setKeyboard(e.endCoordinates.height));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(0));
+    return () => {
+      show.remove();
+      hide.remove();
+      setKeyboard(0);
+    };
+  }, [shown]);
+
   const backdrop = ty.interpolate({ inputRange: [0, sheetH], outputRange: [1, 0], extrapolate: 'clamp' });
 
-  // The drawer rises above the keyboard, so text boxes (email, code, name) stay visible.
-  // Android already shrinks the window for the keyboard; iPhone needs the padding.
+  // The drawer rises above the keyboard, so text boxes (email, code, name) stay visible; it gets
+  // shorter if needed so its top stays below the status bar.
   const body = (
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.fill, persistent && [StyleSheet.absoluteFill, !shown && styles.hidden]]}
+      <View
+        style={[styles.fill, keyboard > 0 && { paddingBottom: keyboard, paddingTop: insets.top }, persistent && [StyleSheet.absoluteFill, !shown && styles.hidden]]}
         pointerEvents={shown ? 'auto' : 'none'}
       >
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
@@ -129,6 +143,8 @@ export function Sheet({
           <ScrollView
             style={compact ? { flexGrow: 0 } : { flex: 1 }}
             showsVerticalScrollIndicator={false}
+            // A tap on a button (e.g. "Send code") works while the keyboard is open.
+            keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16}
             onScroll={(e) => {
               scrollY.current = e.nativeEvent.contentOffset.y;
@@ -138,7 +154,7 @@ export function Sheet({
             {showContent ? children : null}
           </ScrollView>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
   );
   if (persistent) return <Portal live={shown} state={`${shown}-${showContent}`}>{body}</Portal>;
   return (
@@ -154,6 +170,7 @@ const styles = StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(58,35,19,0.45)' },
   sheet: {
     width: '100%',
+    flexShrink: 1,
     maxWidth: MAX_WIDTH,
     alignSelf: 'center',
     borderTopLeftRadius: 24,
