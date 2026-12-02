@@ -151,6 +151,8 @@ For launch:
       redirect to the home page. Remove those lines if the website should sell Premium too.
 - [ ] `web/privacy.html`: check the list of services is still right (add RevenueCat once billing is in).
 - [ ] Play Console: data safety form and in-app products updated for purchases.
+- [ ] Play Console → Content rating: redo the questionnaire. "Purchases of digital goods" was
+      answered **No** for the closed test; with Premium on sale it's **Yes**.
 - [ ] Have a lawyer read both pages before taking real payments.
 
 ---
