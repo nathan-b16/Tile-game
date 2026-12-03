@@ -127,6 +127,8 @@ export function useAccount(onGift: (gifts: Gift[]) => void) {
         dailyToday: (dailyToday as DailyResult | null) ?? null,
       });
       claimGifts();
+      // Today's check-in (once a day on the server), for the tester grid. Never blocks the app.
+      supabase.rpc('check_in').then(({ error }) => error && console.warn('Check-in failed:', error.message));
     },
     [claimGifts],
   );
