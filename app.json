@@ -49,6 +49,9 @@
     "owner": "raijinx",
     "updates": {
       "url": "https://u.expo.dev/19d18953-6b74-4aa2-b4b8-92060e57457e"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

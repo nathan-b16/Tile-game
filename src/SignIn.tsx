@@ -9,6 +9,12 @@ import { Block, type } from './ui';
 
 export type SignInResult = { provider: 'apple' | 'google' | 'email'; name: string; birthYear: number };
 
+/**
+ * "Continue with Apple / Google" on the sign-in screen. Off until their developer setup is done
+ * (decided 2026-12-03): only "Continue with email" shows. docs/launch-day-preparation.md.
+ */
+export const SOCIAL_SIGN_IN = false;
+
 const BLOCKED = ['admin', 'twirly', 'official', 'moderator', 'support', 'fuck', 'shit', 'bitch', 'cunt', 'nazi', 'sex'];
 
 /** Display-name rules: 3-16 letters, numbers or spaces; no reserved or rude words. */
@@ -199,9 +205,13 @@ export function SignIn({
           <Text style={[type.body, styles.lead]}>
             {"Already have an account? Sign in the same way you did before. New here? We'll make you a free one, so your stars and items stay with you on any phone and you can join the weekly League."}
           </Text>
-          <Block paint="wood" label="Continue with Apple" onPress={() => choose('apple')} />
-          <Block paint="wood" label="Continue with Google" onPress={() => choose('google')} />
-          <Block paint="wood" label="Continue with email" onPress={() => choose('email')} />
+          {SOCIAL_SIGN_IN && (
+            <>
+              <Block paint="wood" label="Continue with Apple" onPress={() => choose('apple')} />
+              <Block paint="wood" label="Continue with Google" onPress={() => choose('google')} />
+            </>
+          )}
+          <Block paint={SOCIAL_SIGN_IN ? 'wood' : 'red'} label="Continue with email" onPress={() => choose('email')} />
           {error && <Text style={[type.bold, styles.error]}>{error}</Text>}
           <Pressable onPress={close} style={{ alignSelf: 'center', padding: 10 }}>
             <Text style={[type.body, { fontSize: 15 }]}>Not now</Text>

@@ -1,10 +1,12 @@
 import { ReactNode, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Meta } from './meta';
 import { playSound } from './sound';
 import { Sheet } from './Sheet';
 import { INK, PAINT } from './theme';
 import { BackIcon, Block, type } from './ui';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { PREMIUM_SHOWN } from './Paywall';
 
 /** The game's website (Cloudflare Pages) and the support address players write to. */
@@ -13,6 +15,16 @@ const SUPPORT_EMAIL = 'support@nsg-labs.app';
 
 /** Open a web page or the mail app; if the phone can't, nothing breaks. */
 const openLink = (url: string) => Linking.openURL(url).catch(() => {});
+
+/** An email to support with the app version, update and phone filled in, so reports are easy to act on. */
+function feedbackMail(): string {
+  const version = Constants.expoConfig?.version ?? '?';
+  const update = Updates.updateId ? Updates.updateId.slice(0, 8) : 'built-in';
+  const model = (Platform.constants as { Model?: string; Manufacturer?: string }) ?? {};
+  const phone = [model.Manufacturer, model.Model].filter(Boolean).join(' ') || Platform.OS;
+  const body = ['What happened, or what would you change?', '', '', '', '---', `Twirly Tiles ${version} (update ${update})`, `${phone}, ${Platform.OS} ${Platform.Version}`].join('\n');
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Twirly Tiles feedback')}&body=${encodeURIComponent(body)}`;
+}
 
 /** Where each store's subscriptions are cancelled or changed. */
 const MANAGE: Record<string, string> = {
@@ -135,6 +147,7 @@ export function Settings(p: Props) {
         <Group title="Help">
           <Row label="How to play" onPress={p.onReplayTutorial} line="Replay the short tutorial." />
           <Row label="How the League works" onPress={p.onShowRules} />
+          <Row label="Send feedback" onPress={() => openLink(feedbackMail())} line="Tell us what to fix or what you'd like next." />
           <Row label="Contact support" onPress={() => openLink(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Twirly Tiles support')}`)} line={SUPPORT_EMAIL} />
         </Group>
 

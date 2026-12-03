@@ -128,6 +128,20 @@ show only with `npx expo start`, never in a store build).
 
 ---
 
+## 5b. Sign in with Apple / Google
+
+**Now:** the sign-in screen only shows "Continue with email" (the Apple and Google buttons aren't
+set up, so they're hidden).
+
+**Switch:** `SOCIAL_SIGN_IN` in `src/SignIn.tsx`
+
+**Launch (optional):** set it to `true` only after Apple and Google sign-in are set up (Apple
+Developer and Google Cloud keys, enabled in Supabase → Authentication → Providers, and the app's
+sign-in code wired to them). Then also tick **OAuth** in Play Console → Data safety → account
+creation methods.
+
+---
+
 ## 6. Server and accounts
 
 - [ ] **`ALLOW_TEST_PURCHASES`** stays **unset** in the cloud (Edge Functions → Secrets). With it set,

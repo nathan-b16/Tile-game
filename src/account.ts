@@ -148,22 +148,58 @@ export function useAccount(onGift: (gifts: Gift[]) => void) {
     if (!supabase) return;
     const sb = supabase;
     let alive = true;
-    (async () => {
-      const { data } = await sb.auth.getSession();
-      if (!data.session) {
-        const { error } = await sb.auth.signInAnonymously();
-        if (error) console.warn('Guest sign-in failed:', error.message);
-      } else if (alive) {
-        await loadAll(data.session);
+    let ok = false;
+    let busy = false;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // One attempt to get online. If the network wasn't ready at launch (Wi-Fi still waking up, a
+    // slow connection, a server hiccup), keep trying: after 3 s, 10 s, 30 s, then every minute,
+    // and right away whenever the player comes back to the app.
+    const connect = async () => {
+      if (!alive || ok || busy) return;
+      busy = true;
+      clearTimeout(timer);
+      try {
+        const { data } = await sb.auth.getSession();
+        if (!data.session) {
+          const { error } = await sb.auth.signInAnonymously();
+          if (error) throw error;
+        } else {
+          // A saved session may be old: make sure the server still accepts it.
+          const { data: fresh } = await sb.auth.refreshSession();
+          const session = fresh.session ?? data.session;
+          const { error } = await sb.from('profiles').select('id').eq('id', session.user.id).maybeSingle();
+          if (error) throw error;
+          if (alive) await loadAll(session);
+        }
+        ok = true;
+      } catch (e) {
+        console.warn('Not online yet:', e instanceof Error ? e.message : e);
+        if (alive) timer = setTimeout(connect, [3000, 10000, 30000][tries++] ?? 60000);
+      } finally {
+        busy = false;
       }
-    })();
+    };
+    connect();
+    const app = AppState.addEventListener('change', (st) => st === 'active' && connect());
     const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
       if (!alive) return;
-      if (session) setTimeout(() => loadAll(session), 0); // don't call Supabase inside the callback
-      else if (event === 'SIGNED_OUT') setState(OFFLINE);
+      if (session) {
+        ok = true;
+        setTimeout(() => loadAll(session), 0); // don't call Supabase inside the callback
+      } else if (event === 'SIGNED_OUT') {
+        ok = false;
+        setState(OFFLINE);
+        // Signing out starts a new guest; if that fails, the retry loop takes over.
+        clearTimeout(timer);
+        tries = 0;
+        timer = setTimeout(connect, 3000);
+      }
     });
     return () => {
       alive = false;
+      clearTimeout(timer);
+      app.remove();
       sub.subscription.unsubscribe();
     };
   }, [loadAll]);
