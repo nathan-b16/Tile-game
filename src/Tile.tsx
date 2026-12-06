@@ -51,6 +51,9 @@ type Props = {
   band?: { inner: number; outer: number };
 };
 
+/** Spinning quarters: the space between the two squares of a block, as a part of the block. */
+const QUAD_GAP = 0.035;
+
 /** A full ring between radius r1 and r2 around (c, c), for an even-odd filled Path. */
 function annulus(c: number, r1: number, r2: number) {
   const circle = (r: number) => `M${c - r},${c} a${r},${r} 0 1,0 ${2 * r},0 a${r},${r} 0 1,0 ${-2 * r},0 Z`;
@@ -121,8 +124,13 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
   const [enter] = useState(() => new Animated.Value(enterKind ? 0 : 1));
   // Check reveal: 0 = result not shown yet, 1 = shown.
   const [chk] = useState(() => new Animated.Value(check ? 0 : 1));
-  const sides = colors.length;
+  // Spinning quarters: four squares in one block, which turns a quarter at a time.
+  const isQuad = shape === 'quad';
+  const squareLike = shape === 'square' || isQuad;
+  const sides = isQuad ? 4 : colors.length;
   const height = tileHeight(shape, width);
+  const q = (width * (1 - QUAD_GAP)) / 2; // one square of a block
+  const quadSpot = (k: number) => ({ left: k === 1 || k === 2 ? width - q : 0, top: k >= 2 ? width - q : 0 });
   const checkDelay = check?.delay;
   // The latest sound/callback, read when the reveal starts and ends (re-renders don't restart it).
   const checkRef = useRef(check);
@@ -232,7 +240,7 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
     <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
       <Path d={annulus(rc, r1, r2)} fill={HIDDEN} fillRule="evenodd" />
     </Svg>
-  ) : shape === 'square' ? (
+  ) : squareLike ? (
       <View style={[StyleSheet.absoluteFill, styles.squareClip, { backgroundColor: HIDDEN }]} />
     ) : (
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -278,6 +286,38 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
             ))}
             {symbolMarks}
           </Svg>
+        ) : isQuad ? (
+          <View style={{ width, height }}>
+            {[0, 1, 2, 3].map((k) => {
+              const c = colors.slice(k * 4, k * 4 + 4);
+              return (
+                <View key={k} style={[styles.squareClip, { position: 'absolute', width: q, height: q }, quadSpot(k)]}>
+                  <View
+                    style={{
+                      width: 0,
+                      height: 0,
+                      borderTopWidth: q / 2,
+                      borderRightWidth: q / 2,
+                      borderBottomWidth: q / 2,
+                      borderLeftWidth: q / 2,
+                      borderTopColor: COLORS[c[0]],
+                      borderRightColor: COLORS[c[1]],
+                      borderBottomColor: COLORS[c[2]],
+                      borderLeftColor: COLORS[c[3]],
+                    }}
+                  />
+                  {symbols && q >= 22 && (
+                    <Svg width={q} height={q} style={StyleSheet.absoluteFill} pointerEvents="none">
+                      {squareSpots(q).map((spot, j) => {
+                        const ink = inkFor(COLORS[c[j]]);
+                        return <SymbolMark key={j} kind={symbolFor(symbols[c[j]] ?? j)} spot={spot} r={Math.max(3, q * 0.1)} fill={ink.fill} stroke={ink.stroke} />;
+                      })}
+                    </Svg>
+                  )}
+                </View>
+              );
+            })}
+          </View>
         ) : shape === 'square' ? (
           <View style={[styles.squareClip, { width, height }]}>
             <View
@@ -342,6 +382,8 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
             <Circle cx={rc} cy={rc} r={r2 - 0.75} fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth={1.5} />
             <Circle cx={rc} cy={rc} r={r1 + 0.75} fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth={1.5} />
           </Svg>
+        ) : isQuad ? (
+          [0, 1, 2, 3].map((k) => <View key={k} style={[styles.bevel, { position: 'absolute', width: q, height: q }, quadSpot(k)]} />)
         ) : shape === 'square' ? (
           <View style={[StyleSheet.absoluteFill, styles.bevel]} />
         ) : (
@@ -352,7 +394,13 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
       </View>
 
       {/* Center dot (doesn't need to rotate). Rings share one wooden hub instead (Board). */}
-      {!isRing && (
+      {isQuad &&
+        [0, 1, 2, 3].map((k) => {
+          const d = q * 0.16;
+          const s = quadSpot(k);
+          return <View key={k} pointerEvents="none" style={[styles.dot, { width: d, height: d, borderRadius: d / 2, left: s.left + q / 2 - d / 2, top: s.top + q / 2 - d / 2 }]} />;
+        })}
+      {!isRing && !isQuad && (
         <View
           pointerEvents="none"
           style={[
@@ -370,7 +418,7 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
             <Svg width={width} height={height}>
               <Path d={annulus(rc, r1, r2)} fill={enterKind === 'flip' ? HIDDEN : GOLD} fillRule="evenodd" />
             </Svg>
-          ) : shape === 'square' ? (
+          ) : squareLike ? (
             <View style={[StyleSheet.absoluteFill, styles.bevel, { backgroundColor: enterKind === 'flip' ? HIDDEN : GOLD }]} />
           ) : (
             <Svg width={width} height={height}>
@@ -394,7 +442,7 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
               <Circle cx={rc} cy={rc} r={r2 - 2} fill="none" stroke={outline} strokeWidth={4} />
               <Circle cx={rc} cy={rc} r={r1 + 2} fill="none" stroke={outline} strokeWidth={4} />
             </Svg>
-          ) : shape === 'square' ? (
+          ) : squareLike ? (
             <View style={[StyleSheet.absoluteFill, styles.squareOutline, { borderColor: outline }]} />
           ) : (
             <Svg width={width} height={height}>

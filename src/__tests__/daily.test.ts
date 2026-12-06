@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
-import { checkBoard, createRound, hasTurnSymmetry, lookOf, tileCount } from '../game';
-import { dailyDef, msUntilNextDaily, RING_SLICES, RINGS, RINGS_DAILY_FROM, ringsDef, SMALL_DAILY_FROM, utcDayString } from '../daily';
+import { checkBoard, createRound, hasTurnSymmetry, lookOf, quadLook, tileCount } from '../game';
+import { dailyDef, msUntilNextDaily, quartersDef, RING_SLICES, RINGS, RINGS_DAILY_FROM, ringsDef, SMALL_DAILY_FROM, utcDayString } from '../daily';
 import { SCHEMES } from '../palettes';
 
 describe('Daily puzzle', () => {
@@ -90,5 +90,37 @@ describe('Rings', () => {
   test('not the Daily yet: only the preview plays it', () => {
     expect(RINGS_DAILY_FROM).toBeNull();
     expect(dailyDef('2027-01-01').shape).toBe('square');
+  });
+});
+
+describe('Spinning quarters', () => {
+  const def = quartersDef('2026-12-10');
+
+  test('four blocks of four squares, each square with the four colors once', () => {
+    expect(tileCount(def)).toBe(4);
+    const r = createRound(def, 3);
+    for (const block of r.tiles) {
+      expect(block).toHaveLength(16);
+      for (let s = 0; s < 4; s++) expect([...block.slice(s * 4, s * 4 + 4)].sort()).toEqual([...def.palette].sort());
+    }
+  });
+
+  test('a quarter turn moves each square one spot clockwise and turns it', () => {
+    const block = createRound(def, 4).tiles[0];
+    const once = quadLook(block, 1);
+    // The top-left square moves to the top-right spot, turned once.
+    expect(once.slice(4, 8)).toEqual(lookOf(block.slice(0, 4), 1));
+    // The bottom-left square moves to the top-left spot.
+    expect(once.slice(0, 4)).toEqual(lookOf(block.slice(12, 16), 1));
+    expect(quadLook(block, 4)).toEqual(block);
+  });
+
+  test('only one right turn per block, the answer solves it, and at most one block starts right', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = createRound(def, seed);
+      for (const block of r.tiles) for (const k of [1, 2, 3]) expect(quadLook(block, k).join()).not.toBe(block.join());
+      expect(checkBoard(r, r.target).every(Boolean)).toBe(true);
+      expect(r.start.filter((s, i) => s === r.target[i]).length).toBeLessThanOrEqual(1);
+    }
   });
 });

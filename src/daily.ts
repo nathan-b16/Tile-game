@@ -71,6 +71,28 @@ export function ringsDef(day: string): LevelDef & { dayName: string } {
   };
 }
 
+/**
+ * Spinning quarters (being tried out, 2026-12-06): a 4 by 4 board in four 2 by 2 blocks; a tap
+ * spins a whole block a quarter turn. Preview only for now.
+ */
+export function quartersDef(day: string): LevelDef & { dayName: string } {
+  const scheme = SCHEMES[hashString(`daily-colors:${day}`) % SCHEMES.length];
+  return {
+    id: 200,
+    title: 'Daily puzzle',
+    tag: `Spinning quarters, ${scheme.name} colors`,
+    dayName: DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()],
+    shape: 'quad',
+    rows: [2, 2],
+    palette: scheme.colors,
+    seconds: 12,
+    reveal: 'all',
+    pattern: 'random',
+    hints: 0,
+    parSeconds: 20,
+  };
+}
+
 /** The board for a day. id 200 keeps Daily scores apart from levels and Classic boards. */
 export function dailyDef(day: string): LevelDef & { dayName: string } {
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();

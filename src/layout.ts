@@ -82,7 +82,8 @@ export function ringBand(i: number, count: number) {
 export function gridLayout(def: Pick<LevelDef, 'shape' | 'rows' | 'mask'>, width: number) {
   const { shape, rows, mask } = def;
   const maxCols = mask ? mask[0].length : Math.max(...rows);
-  const gap = width * 0.015;
+  // Spinning quarters: a wider space between blocks, so you can see which squares spin together.
+  const gap = width * (shape === 'quad' ? 0.045 : 0.015);
   const tileW = (width - gap * (maxCols - 1)) / maxCols;
   const tileH = tileHeight(shape, tileW);
   const rowStep = shape === 'hex' ? tileH * 0.75 + gap * 0.87 : tileH + gap;

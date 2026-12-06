@@ -30,8 +30,11 @@ export type ColorName = keyof typeof COLORS;
  * 'tri' boards are pyramids: row r has 2r+1 triangles, alternating point-up / point-down.
  * 'ring' boards are one round dial: every "tile" is a whole ring (rows: one entry of 1 per ring,
  * innermost first), cut into palette.length slices, and a turn moves the ring by one slice.
+ * 'quad' boards are Spinning quarters: every "tile" is a 2 by 2 block of square tiles (rows: blocks
+ * per row) that spins as one piece, a quarter turn at a time. Its colors are its four squares' in
+ * turn (top-left, top-right, bottom-right, bottom-left), four colors each, clockwise from the top.
  */
-export type Shape = 'square' | 'hex' | 'tri' | 'ring';
+export type Shape = 'square' | 'hex' | 'tri' | 'ring' | 'quad';
 
 export type LevelDef = {
   id: number;
@@ -209,6 +212,17 @@ function buildRound(def: LevelDef): Round {
       target = Array.from({ length: count }, () => randInt(sides));
     } while (new Set(target).size < 3);
     tiles = look.map((l, i) => l.map((_, k) => l[(k + target[i]) % sides]));
+  } else if (def.shape === 'quad') {
+    // Four squares per block. Turning a block can't look the same as before (checked anyway).
+    tiles = Array.from({ length: count }, () => {
+      let t: ColorName[];
+      do t = [0, 1, 2, 3].flatMap(() => shuffle(def.palette));
+      while ([1, 2, 3].some((k) => quadLook(t, k).join() === t.join()));
+      return t;
+    });
+    do {
+      target = Array.from({ length: count }, () => randInt(sides));
+    } while (new Set(target).size < Math.min(3, count));
   } else if (def.shape === 'ring') {
     // A ring's palette repeats colors, so an order like red-blue-red-blue would look the same
     // after some turns and the answer wouldn't be the only one. Shuffle until it can't.
@@ -244,6 +258,14 @@ function buildRound(def: LevelDef): Round {
   const spotTurns = target.map((t, i) => (changed.includes(i) ? (t + 1 + randInt(sides - 1)) % sides : t));
 
   return { def, pattern, tiles, target, start, flashOrder: shuffle([...Array(count).keys()]), changed, spotTurns };
+}
+
+/**
+ * Spinning quarters: what a block's 16 colors look like after `t` quarter turns. The square in
+ * spot k comes from spot k - t, and is itself turned t times.
+ */
+export function quadLook(colors: ColorName[], t: number): ColorName[] {
+  return [0, 1, 2, 3].flatMap((k) => lookOf(colors.slice(norm(k - t, 4) * 4, norm(k - t, 4) * 4 + 4), t));
 }
 
 /** True when turning these colors by some part of a full turn shows exactly the same colors. */
