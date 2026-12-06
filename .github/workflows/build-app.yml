@@ -12,7 +12,7 @@ on:
         type: choice
         options:
           - Test app (APK to install on my phone)
-          - Store app (sent to Google Play as a draft)
+          - Store app (download it and upload it in Play Console)
         default: Test app (APK to install on my phone)
 
 jobs:
@@ -39,7 +39,9 @@ jobs:
         run: |
           case "$KIND" in
             Test*)  ARGS="--profile preview" ;;
-            Store*) ARGS="--profile production --auto-submit" ;;
+            # No --auto-submit: that needs a Google service-account key on Expo. You upload the
+            # .aab in Play Console yourself (docs/releasing.md).
+            Store*) ARGS="--profile production" ;;
           esac
           # --no-wait: Expo builds it and emails you; GitHub doesn't sit waiting for the queue.
           npx eas-cli@latest build --platform android $ARGS --no-wait --non-interactive

@@ -8,7 +8,7 @@ You test every change on a **test app** before players get it.
 | **Check** | every push | Typecheck, lint, tests, database migrations. |
 | **Send to test app** | by itself, after Check passes on `main` | Sends the change to the test app only (`preview` channel). |
 | **Publish to players** | only when you click **Run workflow** | Copies the update you tested, unchanged, to the store app (`production` channel). |
-| **Build app** | only when you click **Run workflow** | Builds a new test APK, or a new store version sent to Google Play as a draft. |
+| **Build app** | only when you click **Run workflow** | Builds a new test APK, or a new store version (an `.aab` you upload in Play Console). |
 
 ## One-time setup
 
@@ -18,9 +18,9 @@ You test every change on a **test app** before players get it.
 2. **Test app.** GitHub → Actions → **Build app** → Run workflow → *Test app*. When Expo emails you
    (10–30 minutes), open the link on your Android phone and install the APK. It sits next to the
    store version.
-3. **Store submits** (only for *Store app* builds): Expo needs a Google Play service-account key to
-   upload for you. Add it once at expo.dev → your project → Credentials → Android. Without it the
-   build still finishes, and you can upload the `.aab` in Play Console yourself.
+3. **Store builds** don't upload themselves. When Expo emails you, open the build on expo.dev,
+   click **Download** to get the `.aab`, then in Play Console → Test and release → Closed testing →
+   **Create new release**, upload it and roll it out.
 
 ## Every change
 
@@ -56,5 +56,4 @@ Updates carry the game's code, screens, text, images and sounds. A **new build**
 Updates only reach builds with the same `version` (`runtimeVersion` policy `appVersion`). After a
 `version` change, build both a new test app and a new store app, or the old ones stop getting updates.
 
-Store builds land on Google Play's **Internal** track as a **draft** (`eas.json` → `submit`), so you
-still release them yourself in Play Console.
+Store builds are not uploaded for you: download the `.aab` from expo.dev and upload it in Play Console.
