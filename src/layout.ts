@@ -19,8 +19,6 @@ export function useFit() {
 /** Board height divided by board width, for any shape. */
 export function boardAspect(def: LevelDef) {
   if (def.shape === 'ring') return 1;
-  if (def.shape === 'oct') return def.rows.length / def.rows[0];
-  if (def.shape === 'pent') return pentLayout(1).boardH;
   const R = def.rows.length;
   const C = def.mask ? def.mask[0].length : Math.max(...def.rows);
   if (def.shape === 'tri') {
@@ -55,18 +53,11 @@ export function fitBoard(def: LevelDef, w: number, h: number, reserved: number) 
 export const tileHeight = (shape: LevelDef['shape'], width: number) =>
   shape === 'hex' ? (width * 2) / Math.sqrt(3) : width;
 
-/**
- * Where a tile's box goes. Octagon and pentagon boards also give each tile its own box size `w`,
- * the angle of its first corner (degrees, 0 = right, 90 = down) and `reach`: its corners' distance
- * from the middle, as a part of half the box.
- */
-export type Pos = { x: number; y: number; down?: boolean; w?: number; angle?: number; reach?: number };
+export type Pos = { x: number; y: number; down?: boolean };
 
 /** Where every tile goes on a board of the given width, the tile box size, and the board height. */
 export function boardLayout(def: LevelDef, width: number) {
   if (def.shape === 'ring') return ringLayout(def.rows.length, width);
-  if (def.shape === 'oct') return octLayout(def.rows, width);
-  if (def.shape === 'pent') return pentLayout(width);
   return def.shape === 'tri' ? triLayout(def.rows, width) : gridLayout(def, width);
 }
 
@@ -134,44 +125,4 @@ export function triLayout(rows: number[], width: number) {
     }
   });
   return { tiles, tileW: box, boardH: rows.length * rowH };
-}
-
-/**
- * Octagons: rows of octagons side by side (flat top, touching on their straight edges), then a
- * diamond in every gap where four octagons meet, row by row.
- */
-export function octLayout(rows: number[], width: number) {
-  const C = rows[0];
-  const s = width / C;
-  const tiles: Pos[] = [];
-  const reach = 1 / Math.cos(Math.PI / 8);
-  rows.forEach((n, r) => {
-    for (let c = 0; c < n; c++) tiles.push({ x: c * s, y: r * s, w: s, angle: -90 + 22.5, reach });
-  });
-  const d = (s / (1 + Math.SQRT2)) * Math.SQRT2; // the gap is a square of the octagon's side, on its corner
-  for (let r = 0; r < rows.length - 1; r++) {
-    for (let c = 0; c < C - 1; c++) tiles.push({ x: (c + 1) * s - d / 2, y: (r + 1) * s - d / 2, w: d, angle: -90, reach: 1 });
-  }
-  return { tiles, tileW: s, boardH: rows.length * s };
-}
-
-/**
- * Pentagons: one in the middle (point up) and one on each of its five sides, mirrored across that
- * side so it points outward. Sized so the whole flower fills the width.
- */
-export function pentLayout(width: number) {
-  const a = Math.cos(Math.PI / 5); // middle to the middle of a side, for corners at distance 1
-  const rad = (deg: number) => (deg * Math.PI) / 180;
-  const shapes = [{ cx: 0, cy: 0, angle: -90 }, ...[0, 1, 2, 3, 4].map((k) => {
-    const t = -54 + 72 * k;
-    return { cx: 2 * a * Math.cos(rad(t)), cy: 2 * a * Math.sin(rad(t)), angle: t };
-  })];
-  const corners = shapes.flatMap((p) => [0, 1, 2, 3, 4].map((k) => [p.cx + Math.cos(rad(p.angle + 72 * k)), p.cy + Math.sin(rad(p.angle + 72 * k))]));
-  const minX = Math.min(...corners.map((c) => c[0]));
-  const maxX = Math.max(...corners.map((c) => c[0]));
-  const minY = Math.min(...corners.map((c) => c[1]));
-  const maxY = Math.max(...corners.map((c) => c[1]));
-  const k = width / (maxX - minX);
-  const tiles: Pos[] = shapes.map((p) => ({ x: (p.cx - minX - 1) * k, y: (p.cy - minY - 1) * k, w: 2 * k, angle: p.angle, reach: 1 }));
-  return { tiles, tileW: 2 * k, boardH: (maxY - minY) * k };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 import { checkBoard, createRound, hasTurnSymmetry, lookOf, tileCount } from '../game';
-import { dailyDef, msUntilNextDaily, octagonsDef, pentagonsDef, RING_SLICES, RINGS, RINGS_DAILY_FROM, ringsDef, SMALL_DAILY_FROM, utcDayString } from '../daily';
+import { dailyDef, msUntilNextDaily, RING_SLICES, RINGS, RINGS_DAILY_FROM, ringsDef, SMALL_DAILY_FROM, utcDayString } from '../daily';
 import { SCHEMES } from '../palettes';
 
 describe('Daily puzzle', () => {
@@ -90,34 +90,5 @@ describe('Rings', () => {
   test('not the Daily yet: only the preview plays it', () => {
     expect(RINGS_DAILY_FROM).toBeNull();
     expect(dailyDef('2027-01-01').shape).toBe('square');
-  });
-});
-
-describe('Octagons and Pentagons', () => {
-  test('octagons: 4 octagons of 8 slices and 1 diamond of the 4 colors; one right turn each', () => {
-    const def = octagonsDef('2026-12-10');
-    expect(tileCount(def)).toBe(5);
-    for (let seed = 1; seed <= 200; seed++) {
-      const r = createRound(def, seed);
-      expect(r.tiles.map((t) => t.length)).toEqual([8, 8, 8, 8, 4]);
-      expect([...r.tiles[4]].sort()).toEqual([...new Set(def.palette)].sort());
-      r.tiles.forEach((t, i) => {
-        expect(hasTurnSymmetry(t)).toBe(false);
-        expect(r.target[i]).toBeLessThan(t.length);
-        expect(r.start[i]).toBeLessThan(t.length);
-      });
-      expect(checkBoard(r, r.target).every(Boolean)).toBe(true);
-      // A full turn of each tile (8 for octagons, 4 for the diamond) is still right.
-      expect(checkBoard(r, r.target.map((t, i) => t + r.tiles[i].length)).every(Boolean)).toBe(true);
-    }
-  });
-
-  test('pentagons: 6 pentagons of 5 different colors', () => {
-    const def = pentagonsDef('2026-12-10');
-    expect(tileCount(def)).toBe(6);
-    expect(new Set(def.palette).size).toBe(5);
-    const r = createRound(def, 5);
-    for (const t of r.tiles) expect([...t].sort()).toEqual([...def.palette].sort());
-    expect(checkBoard(r, r.target).every(Boolean)).toBe(true);
   });
 });
