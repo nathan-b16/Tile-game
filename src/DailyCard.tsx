@@ -1,5 +1,5 @@
 // Home: "Today's puzzle" card with the streak flame and shields (roadmap A1.5).
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { DailyResult, liveStreak, Streak } from './account';
 import { dailyDef, utcDayString } from './daily';
@@ -21,9 +21,11 @@ type Props = {
   today: DailyResult | null;
   loading: boolean;
   onPlay: () => void;
+  /** Development builds only: try the Rings puzzle on this phone (nothing is saved). */
+  onPreview?: () => void;
 };
 
-export function DailyCard({ connected, streak, today, loading, onPlay }: Props) {
+export function DailyCard({ connected, streak, today, loading, onPlay, onPreview }: Props) {
   const def = dailyDef(utcDayString());
   const live = liveStreak(streak);
   const shields = streak?.shields ?? 0;
@@ -32,7 +34,7 @@ export function DailyCard({ connected, streak, today, loading, onPlay }: Props) 
       <View style={{ flex: 1 }}>
         <Text style={[type.display, { fontSize: 19 }]}>{"Today's puzzle"}</Text>
         <Text style={[type.body, { fontSize: 13 }]} numberOfLines={1}>
-          {def.dayName} · {def.rows.length} by {def.rows.length}
+          {def.dayName} · {def.shape === 'ring' ? 'Rings' : `${def.rows.length} by ${def.rows.length}`}
         </Text>
         <View style={styles.streakRow}>
           <FlameIcon size={18} lit={live.days > 0} />
@@ -42,6 +44,11 @@ export function DailyCard({ connected, streak, today, loading, onPlay }: Props) 
           ))}
           {live.shieldsNeeded > 0 && <Text style={[type.bold, { fontSize: 11, color: PAINT.red.face }]}>Play today to keep it!</Text>}
         </View>
+        {onPreview && (
+          <Pressable onPress={onPreview} accessibilityRole="button" hitSlop={6} style={{ marginTop: 6, alignSelf: 'flex-start' }}>
+            <Text style={[type.bold, { fontSize: 13, color: PAINT.blue.face, textDecorationLine: 'underline' }]}>Try Rings (preview)</Text>
+          </Pressable>
+        )}
       </View>
       {!connected ? (
         <Text style={[type.body, styles.offline]}>Connect to play</Text>

@@ -2,11 +2,11 @@ import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { ColorName, LevelDef } from './game';
-import { INK, LOOK, PAINT } from './theme';
+import { INK, LOOK, PAINT, WOOD } from './theme';
 import { revealDelay, waveSounds } from './reveal';
 import { symbolIndexMap } from './symbols';
 import { BulbIcon } from './ui';
-import { boardLayout, Pos } from './layout';
+import { boardLayout, Pos, RING_HUB, ringBand } from './layout';
 import { Badge, ENTER_MS, EnterKind, Tile } from './Tile';
 
 export const GREEN = PAINT.green.face;
@@ -133,9 +133,10 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
             width={tileW}
             x={pos.x}
             y={pos.y}
-            disabled={disabled || isLocked || !inPlay || shape === 'tri'}
+            disabled={disabled || isLocked || !inPlay || shape === 'tri' || shape === 'ring'}
             onPress={() => onRotate?.(i)}
             down={pos.down}
+            band={shape === 'ring' ? ringBand(i, tiles.length) : undefined}
             hidden={!inPlay || (litIndex !== undefined && litIndex !== null && litIndex !== i)}
             outline={outline}
             badge={badge}
@@ -156,6 +157,26 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
         );
       })}
 
+      {/* Rings: a wooden hub in the middle (it doesn't turn). */}
+      {shape === 'ring' && (
+        <Svg width={width} height={boardH} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Circle cx={width / 2} cy={width / 2} r={(width / 2) * (RING_HUB - 0.02)} fill={WOOD.birchLight} stroke="rgba(0,0,0,0.22)" strokeWidth={1.5} />
+        </Svg>
+      )}
+
+      {/* Rings sit inside each other, so one layer over the board picks the ring by how far from
+          the middle you touched. */}
+      {shape === 'ring' && !disabled && onRotate && (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPressIn={(e) => {
+            const { locationX, locationY } = e.nativeEvent;
+            const i = pickRing(tiles.length, width, locationX, locationY);
+            if (i >= 0 && !locked.includes(i)) onRotate(i);
+          }}
+        />
+      )}
+
       {/* Triangles interlock, so one layer over the whole board decides which one you tapped:
           the triangle under your finger, or the nearest one if you hit the gap between them. */}
       {shape === 'tri' && !disabled && onRotate && (
@@ -173,6 +194,14 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
     </View>
   );
 });
+
+/** Index of the ring under (x, y): the one whose band is nearest, or -1 on the hub or outside. */
+export function pickRing(count: number, width: number, x: number, y: number) {
+  const d = Math.hypot(x - width / 2, y - width / 2) / (width / 2);
+  if (d < RING_HUB || d > 1.04) return -1;
+  for (let i = 0; i < count; i++) if (d <= ringBand(i, count).outer + 0.01) return i;
+  return count - 1;
+}
 
 /** Index of the triangle containing (x, y), else the one whose middle is closest. */
 function pickTriangle(tiles: Pos[], box: number, x: number, y: number) {

@@ -123,7 +123,7 @@ export function Tray({
   children: ReactNode;
   pad?: number;
   style?: ViewStyle;
-  shape?: 'square' | 'hex' | 'tri';
+  shape?: LevelDef['shape'];
   boardWidth?: number;
   /** Hexagon boards: tiles per row, so the tray can follow the honeycomb outline. */
   rows?: number[];
@@ -142,6 +142,13 @@ export function Tray({
       <HexTray pad={pad} width={boardWidth} rows={rows} style={style}>
         {children}
       </HexTray>
+    );
+  }
+  if (shape === 'ring' && boardWidth) {
+    return (
+      <RingTray pad={pad} width={boardWidth} style={style}>
+        {children}
+      </RingTray>
     );
   }
   if (shape === 'tri' && boardWidth) {
@@ -195,6 +202,24 @@ function TriangleTray({ children, pad, width: S, style }: { children: ReactNode;
         <Polygon points={tri(TRI_GROOVE - 2)} fill={WOOD.groove} stroke={WOOD.groove} strokeWidth={4} strokeLinejoin="round" />
       </Svg>
       <View style={{ position: 'absolute', left: ox, top: oy }}>{children}</View>
+    </View>
+  );
+}
+
+/** Round tray for Rings: the same raised birch frame and dark groove, as a circle around the dial. */
+function RingTray({ children, pad, width, style }: { children: ReactNode; pad: number; width: number; style?: ViewStyle }) {
+  const frame = pad + 8;
+  const depth = 5;
+  const W = width + frame * 2;
+  const c = W / 2;
+  return (
+    <View style={[{ width: W, height: W + depth }, style]}>
+      <Svg width={W} height={W + depth} style={StyleSheet.absoluteFill}>
+        <Circle cx={c} cy={c + depth} r={c} fill={WOOD.birchEdge} />
+        <Circle cx={c} cy={c} r={c} fill={WOOD.birchLight} />
+        <Circle cx={c} cy={c} r={width / 2 + 4} fill={WOOD.groove} />
+      </Svg>
+      <View style={{ position: 'absolute', left: frame, top: frame }}>{children}</View>
     </View>
   );
 }
@@ -416,7 +441,7 @@ export function BoardGlyph({
   cubes,
   size = 34,
 }: {
-  shape: 'square' | 'hex' | 'tri';
+  shape: LevelDef['shape'];
   rows: number[];
   mask?: string[];
   /** Cubes (three-color hexagons): a little stack of 3D cubes instead of a honeycomb. */
@@ -453,6 +478,17 @@ export function BoardGlyph({
             <Polygon key={`${i}-${f}`} points={[`${cx},${cy}`, ...ks.map((k) => v(cx, cy, k))].join(' ')} fill={INK.soft} opacity={opacity} />
           )),
         )}
+      </Svg>
+    );
+  }
+  if (shape === 'ring') {
+    // Rings: a little dial, one circle per ring around a hub.
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        {rows.map((_, i) => (
+          <Circle key={i} cx={12} cy={12} r={4 + ((i + 1) * 7.5) / rows.length} fill="none" stroke={INK.soft} strokeWidth={2.2} />
+        ))}
+        <Circle cx={12} cy={12} r={2.4} fill={INK.soft} />
       </Svg>
     );
   }

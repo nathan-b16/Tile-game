@@ -1,6 +1,6 @@
 import { memo, ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Path, Polygon } from 'react-native-svg';
+import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { ColorName, COLORS, Shape } from './game';
 import { tileHeight } from './layout';
 import { CHECK_MS } from './reveal';
@@ -47,7 +47,23 @@ type Props = {
   };
   /** Tile symbols: color name → shape number (symbolIndexMap). Leave out for plain colors. */
   symbols?: Record<string, number>;
+  /** Rings only: this ring's inner and outer radius, as parts of the board's radius (ringBand). */
+  band?: { inner: number; outer: number };
 };
+
+/** A full ring between radius r1 and r2 around (c, c), for an even-odd filled Path. */
+function annulus(c: number, r1: number, r2: number) {
+  const circle = (r: number) => `M${c - r},${c} a${r},${r} 0 1,0 ${2 * r},0 a${r},${r} 0 1,0 ${-2 * r},0 Z`;
+  return `${circle(r2)} ${circle(r1)}`;
+}
+
+/** Slice k of n of a ring, clockwise from the top (slice 0 is centered on the top). */
+function ringSlice(c: number, r1: number, r2: number, k: number, n: number) {
+  const a0 = ((-90 - 180 / n + (360 / n) * k) * Math.PI) / 180;
+  const a1 = a0 + (2 * Math.PI) / n;
+  const p = (r: number, a: number) => `${c + r * Math.cos(a)},${c + r * Math.sin(a)}`;
+  return `M${p(r2, a0)} A${r2},${r2} 0 0,1 ${p(r2, a1)} L${p(r1, a1)} A${r1},${r1} 0 0,0 ${p(r1, a0)} Z`;
+}
 
 export { CHECK_MS }; // how long one tile's check reveal takes (src/reveal.ts)
 
@@ -93,7 +109,12 @@ function shapePoints(shape: Shape, w: number, h: number, inset = 0, down = false
 
 const toStr = (pts: { x: number; y: number }[]) => pts.map((p) => `${p.x},${p.y}`).join(' ');
 
-function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check, symbols }: Props) {
+function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check, symbols, band }: Props) {
+  // Rings: the box is the whole board; this ring runs from r1 to r2 around its middle.
+  const isRing = shape === 'ring';
+  const rc = width / 2;
+  const r1 = (band?.inner ?? 0) * rc;
+  const r2 = (band?.outer ?? 1) * rc;
   const [anim] = useState(() => new Animated.Value(turns));
   const [flash] = useState(() => new Animated.Value(hidden ? 0 : 1));
   // Entrance animation: 0 = not yet in, 1 = settled. Without one the tile starts settled.
@@ -158,7 +179,9 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
   });
 
   const dot = width * 0.16;
-  const badgeSize = Math.min(26, width * 0.38);
+  // A ring's badge sits on the ring at the top, so it must fit across the ring.
+  const badgeSize = isRing ? Math.min(26, (r2 - r1) * 0.9) : Math.min(26, width * 0.38);
+  const badgeTop = isRing ? rc - (r1 + r2) / 2 - badgeSize / 2 : height / 2 - badgeSize / 2;
 
   // Tile symbols: one shape per color wedge, drawn inside the turning part so it turns with the color.
   // Tiny tiles (like the answer board) skip them: they would only be a smudge.
@@ -167,7 +190,20 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
       ? (() => {
           const center = { x: width / 2, y: height / 2 };
           let spots: Spot[];
-          if (shape === 'square') spots = squareSpots(width);
+          if (isRing) {
+            // The middle of each slice, halfway across the ring.
+            const rm = (r1 + r2) / 2;
+            spots = colors.map((_, k) => {
+              const deg = (360 / colors.length) * k;
+              const a = ((deg - 90) * Math.PI) / 180;
+              return { x: rc + rm * Math.cos(a), y: rc + rm * Math.sin(a), angle: deg };
+            });
+            const r = Math.max(3, (r2 - r1) * 0.26);
+            return spots.map((spot, k) => {
+              const ink = inkFor(COLORS[colors[k]]);
+              return <SymbolMark key={k} kind={symbolFor(symbols[colors[k]] ?? k)} spot={spot} r={r} fill={ink.fill} stroke={ink.stroke} />;
+            });
+          } else if (shape === 'square') spots = squareSpots(width);
           else if (shape === 'hex' && colors.length === 3) {
             // Cube: the middle of each of the three diamond faces
             const v = shapePoints(shape, width, height);
@@ -192,8 +228,11 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
   const hitSide = shape === 'tri' ? width * 0.27 : 0;
   const pts = (inset = 0) => toStr(shapePoints(shape, width, height, inset, down));
 
-  const blank =
-    shape === 'square' ? (
+  const blank = isRing ? (
+    <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
+      <Path d={annulus(rc, r1, r2)} fill={HIDDEN} fillRule="evenodd" />
+    </Svg>
+  ) : shape === 'square' ? (
       <View style={[StyleSheet.absoluteFill, styles.squareClip, { backgroundColor: HIDDEN }]} />
     ) : (
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -231,7 +270,15 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
     <Animated.View style={[{ position: 'absolute', left: x, top: y, width, height }, enterStyle, checkStyle]}>
       {blank}
       <Animated.View style={{ width, height, opacity: flash, transform: [{ rotate }] }}>
-        {shape === 'square' ? (
+        {isRing ? (
+          <Svg width={width} height={height}>
+            {colors.map((c, k) => (
+              // A thin dark line between slices, so two slices of the same color can still be counted.
+              <Path key={k} d={ringSlice(rc, r1, r2, k, colors.length)} fill={COLORS[c]} stroke="rgba(0,0,0,0.2)" strokeWidth={1} />
+            ))}
+            {symbolMarks}
+          </Svg>
+        ) : shape === 'square' ? (
           <View style={[styles.squareClip, { width, height }]}>
             <View
               style={{
@@ -290,7 +337,12 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
 
       {/* Bevel: light always comes from above, so this layer doesn't rotate with the tile */}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {shape === 'square' ? (
+        {isRing ? (
+          <Svg width={width} height={height}>
+            <Circle cx={rc} cy={rc} r={r2 - 0.75} fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth={1.5} />
+            <Circle cx={rc} cy={rc} r={r1 + 0.75} fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth={1.5} />
+          </Svg>
+        ) : shape === 'square' ? (
           <View style={[StyleSheet.absoluteFill, styles.bevel]} />
         ) : (
           <Svg width={width} height={height}>
@@ -299,20 +351,26 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
         )}
       </View>
 
-      {/* Center dot (doesn't need to rotate) */}
-      <View
-        pointerEvents="none"
-        style={[
-          styles.dot,
-          { width: dot, height: dot, borderRadius: dot / 2, left: width / 2 - dot / 2, top: height / 2 - dot / 2 },
-        ]}
-      />
+      {/* Center dot (doesn't need to rotate). Rings share one wooden hub instead (Board). */}
+      {!isRing && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.dot,
+            { width: dot, height: dot, borderRadius: dot / 2, left: width / 2 - dot / 2, top: height / 2 - dot / 2 },
+          ]}
+        />
+      )}
 
       {/* Flip over: the bare-wood back, until the flip passes halfway.
           Gold burst: a gold coat that fades to show the colors. */}
       {(enterKind === 'flip' || enterKind === 'gold') && (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: enterKind === 'flip' ? backOpacity : goldOpacity }]}>
-          {shape === 'square' ? (
+          {isRing ? (
+            <Svg width={width} height={height}>
+              <Path d={annulus(rc, r1, r2)} fill={enterKind === 'flip' ? HIDDEN : GOLD} fillRule="evenodd" />
+            </Svg>
+          ) : shape === 'square' ? (
             <View style={[StyleSheet.absoluteFill, styles.bevel, { backgroundColor: enterKind === 'flip' ? HIDDEN : GOLD }]} />
           ) : (
             <Svg width={width} height={height}>
@@ -331,7 +389,12 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
 
       {outline && (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: markOpacity }]}>
-          {shape === 'square' ? (
+          {isRing ? (
+            <Svg width={width} height={height}>
+              <Circle cx={rc} cy={rc} r={r2 - 2} fill="none" stroke={outline} strokeWidth={4} />
+              <Circle cx={rc} cy={rc} r={r1 + 2} fill="none" stroke={outline} strokeWidth={4} />
+            </Svg>
+          ) : shape === 'square' ? (
             <View style={[StyleSheet.absoluteFill, styles.squareOutline, { borderColor: outline }]} />
           ) : (
             <Svg width={width} height={height}>
@@ -351,7 +414,7 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
               height: badgeSize,
               borderRadius: badgeSize / 2,
               left: width / 2 - badgeSize / 2,
-              top: height / 2 - badgeSize / 2,
+              top: badgeTop,
               backgroundColor: badge.color,
               opacity: markOpacity,
               transform: [{ scale: markScale }],
@@ -400,6 +463,8 @@ function sameTile(a: Props, b: Props) {
     a.check?.sound === b.check?.sound &&
     !!a.check?.onDone === !!b.check?.onDone &&
     a.symbols === b.symbols &&
+    a.band?.inner === b.band?.inner &&
+    a.band?.outer === b.band?.outer &&
     !!a.onPress === !!b.onPress
   );
 }

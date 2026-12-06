@@ -18,6 +18,7 @@ export function useFit() {
 
 /** Board height divided by board width, for any shape. */
 export function boardAspect(def: LevelDef) {
+  if (def.shape === 'ring') return 1;
   const R = def.rows.length;
   const C = def.mask ? def.mask[0].length : Math.max(...def.rows);
   if (def.shape === 'tri') {
@@ -56,7 +57,24 @@ export type Pos = { x: number; y: number; down?: boolean };
 
 /** Where every tile goes on a board of the given width, the tile box size, and the board height. */
 export function boardLayout(def: LevelDef, width: number) {
+  if (def.shape === 'ring') return ringLayout(def.rows.length, width);
   return def.shape === 'tri' ? triLayout(def.rows, width) : gridLayout(def, width);
+}
+
+/** Rings: every ring's box is the whole round board, so it turns around the board's middle. */
+export function ringLayout(count: number, width: number) {
+  return { tiles: Array.from({ length: count }, (): Pos => ({ x: 0, y: 0 })), tileW: width, boardH: width };
+}
+
+/**
+ * Inner and outer radius of ring `i` (0 = innermost), as parts of the board's radius. The middle
+ * (RING_HUB) is a wooden hub; a thin groove separates the rings.
+ */
+export const RING_HUB = 0.24;
+export function ringBand(i: number, count: number) {
+  const step = (1 - RING_HUB) / count;
+  const gap = 0.018;
+  return { inner: RING_HUB + i * step + gap / 2, outer: RING_HUB + (i + 1) * step - gap / 2 };
 }
 
 

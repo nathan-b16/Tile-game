@@ -41,9 +41,40 @@ export function utcDayString(now = Date.now()) {
   return new Date(now).toISOString().slice(0, 10);
 }
 
+/**
+ * From this UTC day on, the Daily puzzle is Rings (being tried out, 2026-12-06). null = not yet:
+ * only the preview in development builds plays it. Set a day at least one day ahead, then
+ * redeploy the `daily` function (the server rebuilds each day's board, so a day must never change).
+ */
+export const RINGS_DAILY_FROM: string | null = null;
+
+/** Rings: how many rings, and how many slices each (the day's four colors, each used twice). */
+export const RINGS = 3;
+export const RING_SLICES = 8;
+
+/** The Rings puzzle for a day: three rings of eight slices in the day's color set. */
+export function ringsDef(day: string): LevelDef & { dayName: string } {
+  const scheme = SCHEMES[hashString(`daily-colors:${day}`) % SCHEMES.length];
+  return {
+    id: 200,
+    title: 'Daily puzzle',
+    tag: `Rings, ${scheme.name} colors`,
+    dayName: DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()],
+    shape: 'ring',
+    rows: Array(RINGS).fill(1),
+    palette: Array.from({ length: RING_SLICES }, (_, k) => scheme.colors[k % scheme.colors.length]),
+    seconds: 15,
+    reveal: 'all',
+    pattern: 'random',
+    hints: 0,
+    parSeconds: 30,
+  };
+}
+
 /** The board for a day. id 200 keeps Daily scores apart from levels and Classic boards. */
 export function dailyDef(day: string): LevelDef & { dayName: string } {
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  if (RINGS_DAILY_FROM !== null && day >= RINGS_DAILY_FROM) return ringsDef(day);
   if (day >= SMALL_DAILY_FROM) {
     const [size, seconds, parSeconds] = SMALL[hashString(`daily-size:${day}`) % SMALL.length];
     const scheme = SCHEMES[hashString(`daily-colors:${day}`) % SCHEMES.length];

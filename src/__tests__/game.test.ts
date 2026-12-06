@@ -15,10 +15,11 @@ import {
   spotStars,
   tileCount,
 } from '../game';
+import { ringsDef } from '../daily';
 import { CLASSIC_HIDDEN, LEVELS, SHOWN_TIERS, survivalDef, tierDef, tierOf, tierOpen, TIERS } from '../levels';
 
 const byId = (id: number) => LEVELS.find((l) => l.id === id)!;
-const ALL_DEFS: LevelDef[] = [...LEVELS, ...TIERS.map((t) => tierDef(t, 0)), ...TIERS.map((t) => tierDef(t, 1)), survivalDef(1), survivalDef(12), survivalDef(1, 'classic')];
+const ALL_DEFS: LevelDef[] = [...LEVELS, ...TIERS.map((t) => tierDef(t, 0)), ...TIERS.map((t) => tierDef(t, 1)), survivalDef(1), survivalDef(12), survivalDef(1, 'classic'), ringsDef('2026-12-10')];
 
 describe('createRound', () => {
   test.each(ALL_DEFS.map((d) => [d.title, d] as const))('%s: the target solves the board', (_name, def) => {

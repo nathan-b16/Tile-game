@@ -27,8 +27,12 @@ export const COLORS = {
 } as const;
 
 export type ColorName = keyof typeof COLORS;
-/** 'tri' boards are pyramids: row r has 2r+1 triangles, alternating point-up / point-down. */
-export type Shape = 'square' | 'hex' | 'tri';
+/**
+ * 'tri' boards are pyramids: row r has 2r+1 triangles, alternating point-up / point-down.
+ * 'ring' boards are one round dial: every "tile" is a whole ring (rows: one entry of 1 per ring,
+ * innermost first), cut into palette.length slices, and a turn moves the ring by one slice.
+ */
+export type Shape = 'square' | 'hex' | 'tri' | 'ring';
 
 export type LevelDef = {
   id: number;
@@ -206,6 +210,18 @@ function buildRound(def: LevelDef): Round {
       target = Array.from({ length: count }, () => randInt(sides));
     } while (new Set(target).size < 3);
     tiles = look.map((l, i) => l.map((_, k) => l[(k + target[i]) % sides]));
+  } else if (def.shape === 'ring') {
+    // A ring's palette repeats colors, so an order like red-blue-red-blue would look the same
+    // after some turns and the answer wouldn't be the only one. Shuffle until it can't.
+    tiles = Array.from({ length: count }, () => {
+      let t: ColorName[];
+      do t = shuffle(def.palette);
+      while (hasTurnSymmetry(t));
+      return t;
+    });
+    do {
+      target = Array.from({ length: count }, () => randInt(sides));
+    } while (new Set(target).size < Math.min(3, count));
   } else {
     tiles = Array.from({ length: count }, () => shuffle(def.palette));
     do {
@@ -229,6 +245,13 @@ function buildRound(def: LevelDef): Round {
   const spotTurns = target.map((t, i) => (changed.includes(i) ? (t + 1 + randInt(sides - 1)) % sides : t));
 
   return { def, pattern, tiles, target, start, flashOrder: shuffle([...Array(count).keys()]), changed, spotTurns };
+}
+
+/** True when turning these colors by some part of a full turn shows exactly the same colors. */
+export function hasTurnSymmetry(colors: ColorName[]) {
+  const n = colors.length;
+  for (let t = 1; t < n; t++) if (colors.every((c, k) => c === colors[(k + t) % n])) return true;
+  return false;
 }
 
 /** What a tile looks like after `t` turns: wedge k shows base[(k - t) mod n]. */

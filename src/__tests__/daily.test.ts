@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
-import { checkBoard, createRound, tileCount } from '../game';
-import { dailyDef, msUntilNextDaily, SMALL_DAILY_FROM, utcDayString } from '../daily';
+import { checkBoard, createRound, hasTurnSymmetry, lookOf, tileCount } from '../game';
+import { dailyDef, msUntilNextDaily, RING_SLICES, RINGS, RINGS_DAILY_FROM, ringsDef, SMALL_DAILY_FROM, utcDayString } from '../daily';
 import { SCHEMES } from '../palettes';
 
 describe('Daily puzzle', () => {
@@ -55,5 +55,40 @@ describe('Daily puzzle', () => {
 
   test('time until the next puzzle', () => {
     expect(msUntilNextDaily(Date.UTC(2026, 10, 29, 23, 0, 0))).toBe(60 * 60 * 1000);
+  });
+});
+
+describe('Rings', () => {
+  const def = ringsDef('2026-12-10');
+
+  test('three rings of eight slices, the four colors twice each', () => {
+    expect(def.shape).toBe('ring');
+    expect(tileCount(def)).toBe(RINGS);
+    expect(def.palette).toHaveLength(RING_SLICES);
+    for (const c of new Set(def.palette)) expect(def.palette.filter((x) => x === c)).toHaveLength(2);
+  });
+
+  test('every ring has only one right turn, and the answer solves the board', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = createRound(def, seed);
+      expect(checkBoard(r, r.target).every(Boolean)).toBe(true);
+      for (const t of r.tiles) {
+        expect(hasTurnSymmetry(t)).toBe(false);
+        // No other turn shows the same colors as the right one.
+        const right = lookOf(t, 0).join();
+        for (let k = 1; k < RING_SLICES; k++) expect(lookOf(t, k).join()).not.toBe(right);
+      }
+      // The start never has a ring already right.
+      expect(r.start.some((s, i) => s === r.target[i])).toBe(false);
+    }
+  });
+
+  test('the same day and seed build the same rings', () => {
+    expect(createRound(def, 77)).toEqual(createRound(ringsDef('2026-12-10'), 77));
+  });
+
+  test('not the Daily yet: only the preview plays it', () => {
+    expect(RINGS_DAILY_FROM).toBeNull();
+    expect(dailyDef('2027-01-01').shape).toBe('square');
   });
 });
