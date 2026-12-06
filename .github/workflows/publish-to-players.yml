@@ -1,0 +1,80 @@
+# Gives players the update you tested: copies an update that is already on the test app
+# ("preview" channel) to the store app ("production" channel) unchanged, without rebuilding.
+# Runs only when someone clicks "Run workflow" in the Actions tab. Steps for people: docs/releasing.md.
+name: Publish to players
+
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Update group to publish (leave empty for the newest one from main; experiments are skipped)
+        required: false
+        default: ''
+
+concurrency:
+  group: publish-to-players
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Check the Expo token is set
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the EXPO_TOKEN secret first (docs/releasing.md, step 1)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pick the tested update
+        id: pick
+        env:
+          GROUP_INPUT: ${{ inputs.group }}
+        run: |
+          GROUP="$GROUP_INPUT"
+          if [ -z "$GROUP" ]; then
+            # Newest first. Each message reads "<text>" (<date> by <name>); experiments, sent from
+            # branches other than main, start with "[experiment" (release-preview.yml) and are skipped.
+            npx eas-cli@latest update:list --branch preview --platform android --limit 50 \
+              --json --non-interactive > list.json
+            jq '[.currentPage[] | select(.message | startswith("\"[experiment") | not)][0] // empty' \
+              list.json > pick.json
+            GROUP="$(jq -r '.group // empty' pick.json)"
+            MESSAGE="$(jq -r '.message // empty' pick.json)"
+            NEWEST="$(jq -r '.currentPage[0].group // empty' list.json)"
+            if [ -n "$GROUP" ] && [ "$GROUP" != "$NEWEST" ]; then
+              echo "::warning::Skipped newer experiments on the test app; publishing the newest update from main."
+            fi
+          fi
+          if [ -z "$GROUP" ]; then
+            echo "::error::No update from main found on the test app. Push to main (or run \"Send to test app\" on main) first."
+            exit 1
+          fi
+          echo "group=$GROUP" >> "$GITHUB_OUTPUT"
+          echo "message=$MESSAGE" >> "$GITHUB_OUTPUT"
+      - name: Publish it to players
+        env:
+          GROUP: ${{ steps.pick.outputs.group }}
+          MESSAGE: ${{ steps.pick.outputs.message }}
+        run: |
+          npx eas-cli@latest update:republish \
+            --group "$GROUP" \
+            --destination-channel production \
+            --platform android \
+            --message "Published to players from the test app ($GROUP)" \
+            --non-interactive
+          {
+            echo "### Published to players"
+            echo ""
+            echo "**Update group:** \`$GROUP\`"
+            if [ -n "$MESSAGE" ]; then echo ""; echo "**Change:** $MESSAGE"; fi
+            echo ""
+            echo "Players get it the next time they open the app (a restart may be needed)."
+          } >> "$GITHUB_STEP_SUMMARY"

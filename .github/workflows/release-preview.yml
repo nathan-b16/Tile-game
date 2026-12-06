@@ -1,0 +1,80 @@
+# Sends every change on main to the TEST app only (the "preview" update channel), after the Check
+# workflow has passed. Players on the store version get nothing from this.
+# Run it by hand on another branch to try something out: that update is labelled an experiment.
+# To give players a tested update, run "Publish to players" (publish-to-players.yml).
+# Needs the EXPO_TOKEN repository secret. Steps for people: docs/releasing.md.
+name: Send to test app
+
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-preview
+  cancel-in-progress: false
+
+jobs:
+  update-preview:
+    # Automatic runs only when Check passed on a push to main; a manual run always goes ahead.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Check the Expo token is set
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the EXPO_TOKEN secret first (docs/releasing.md, step 1)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          # The commit Check tested, not whatever main is now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # `eas update` doesn't read eas.json's build env, so pass the app the same public Supabase
+      # values the builds get.
+      - name: Use the build settings from eas.json
+        run: jq -r '.build.base.env | to_entries[] | "\(.key)=\(.value)"' eas.json >> "$GITHUB_ENV"
+      - name: Publish the update to the test app
+        env:
+          # main for automatic runs; the branch picked in the "Run workflow" menu for manual ones.
+          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+        run: |
+          MESSAGE="$(git log -1 --pretty=%s)"
+          # Anything not from main is a try-out: label it, so "Publish to players" skips it
+          # (publish-to-players.yml matches this "[experiment" prefix).
+          if [ "$BRANCH" != "main" ]; then
+            MESSAGE="[experiment: $BRANCH] $MESSAGE"
+          fi
+          npx eas-cli@latest update \
+            --channel preview \
+            --environment preview \
+            --platform android \
+            --message "$MESSAGE" \
+            --json --non-interactive > update.json
+          GROUP="$(jq -r '.[0].group' update.json)"
+          {
+            echo "### Sent to the test app"
+            echo ""
+            echo "**Change:** $MESSAGE"
+            echo ""
+            echo "**Update group:** \`$GROUP\`"
+            echo ""
+            echo "Close and reopen the test app on your phone (twice if it doesn't show yet) to load it."
+            if [ "$BRANCH" = "main" ]; then
+              echo "When it looks right, run **Publish to players** from the Actions tab."
+            else
+              echo "This is an **experiment** from \`$BRANCH\`: **Publish to players** skips it unless you"
+              echo "paste its update group. To ship it, merge the branch into main instead."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
