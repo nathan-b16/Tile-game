@@ -29,7 +29,8 @@ describe('Daily puzzle', () => {
   });
 
   test('days before SMALL_DAILY_FROM keep their old boards (the server re-checks past days)', () => {
-    expect(dailyDef('2026-12-07').rows.length).toBe(3); // a Monday: 3 by 3, old rules
+    expect(dailyDef('2026-12-06').rows.length).toBe(3); // a Sunday: 3 by 3, old rules
+    expect(dailyDef('2026-12-07').rows).toEqual([2, 2]); // the first 2 by 2 day
     expect(dailyDef('2026-12-05').rows.length).toBe(5); // a Saturday: 5 by 5, old rules
   });
 

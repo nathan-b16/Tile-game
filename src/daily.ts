@@ -9,7 +9,7 @@ import { schemeForDay, SCHEMES } from './palettes';
  * 2026-12-06), the same for everyone. Days before it keep the old weekday boards: the server
  * rebuilds a day's board to check answers, so a day must never change.
  */
-export const SMALL_DAILY_FROM = '2026-12-08';
+export const SMALL_DAILY_FROM = '2026-12-07';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** The small Daily: 2 by 2, seconds to look, seconds for three stars. */
