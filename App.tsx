@@ -40,6 +40,8 @@ import { Tutorial } from './src/Tutorial';
 import { WeeklyResults, WeekResult } from './src/WeeklyResults';
 import { Workshop } from './src/Workshop';
 import { WhatsNew } from './src/WhatsNew';
+import { UpdateRequired } from './src/UpdateRequired';
+import { needsStoreUpdate } from './src/updateGate';
 import { fitBoard, MAX_WIDTH, useFit } from './src/layout';
 import { COMING_SOON, ENDLESS, ENDLESS_LOCKED, ENDLESS_UNLIMITED, EndlessMode, FREE_FOR_TEST, GAME_GOAL, LEAGUE_NEEDS_PREMIUM, levelDef, NEXT_ROUND_STARS, LEVELS, nextOpenLevel, PALETTES, prevOpenLevel, survivalDef, tierDef, tierOf, tierOpen, TIERS, TierKey } from './src/levels';
 import { randomSchemeIndex, schemesFor } from './src/palettes';
@@ -55,6 +57,9 @@ type Run =
   | { kind: 'tier'; key: Size }
   // preview: Rings tried out on this phone only (development builds); nothing is sent or saved.
   | { kind: 'daily'; day: string; preview?: boolean };
+
+/** Decided once at start: this copy must be updated on Google Play first (src/updateGate.ts). */
+const MUST_UPDATE = needsStoreUpdate();
 
 const TWIST = { mirror: 'flipped left to right', turn: 'turned a quarter to the right' } as const;
 const recordText = (r: RunRecord) => (r.rounds ? `round ${r.rounds} in ${formatTime(r.ms)}` : 'none yet');
@@ -921,6 +926,8 @@ function Game() {
   }
 
   if (!fontsLoaded || !loaded) return <View style={[styles.root, { backgroundColor: WOOD.birch }]} />;
+  // A store copy too old to keep playing: only the way to Google Play (src/updateGate.ts).
+  if (MUST_UPDATE) return <UpdateRequired />;
 
   /** League Run result: the server's verdict, your best this week and your place. */
   function leagueLine() {
