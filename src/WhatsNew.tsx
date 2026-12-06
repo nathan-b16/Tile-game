@@ -20,7 +20,7 @@ const ITEMS: { icon: ReactNode; title: string; line: string }[] = [
   {
     icon: <FlameIcon size={30} />,
     title: 'A new Daily puzzle',
-    line: "Today's puzzle is now a 2 by 2 or a 3 by 3, in surprise colors.",
+    line: "Today's puzzle is now a quick 2 by 2, in a new color set every day.",
   },
   {
     icon: <BoardGlyph shape="square" rows={[3, 3, 3]} />,

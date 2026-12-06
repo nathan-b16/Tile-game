@@ -19,7 +19,7 @@ import { DailyCard } from './src/DailyCard';
 import { Confetti } from './src/Confetti';
 import { TESTING } from './src/testing';
 import { DailyResultView } from './src/DailyResult';
-import { quartersDef, ringsDef, utcDayString } from './src/daily';
+import { ringsDef, utcDayString } from './src/daily';
 import { mergeSaves } from './src/sync';
 import { Sheet } from './src/Sheet';
 import { ErrorBoundary } from './src/ErrorBoundary';
@@ -53,12 +53,8 @@ type Run =
   | { kind: 'level'; idx: number }
   | { kind: 'survival'; mode: EndlessMode; round: number }
   | { kind: 'tier'; key: Size }
-  // preview: a new Daily shape tried out on this phone only (development builds); nothing is sent or saved.
-  | { kind: 'daily'; day: string; preview?: PreviewKind };
-
-/** New Daily shapes being tried out (2026-12-06). Rings is saved for later. */
-type PreviewKind = 'rings' | 'quarters';
-const PREVIEW_DEFS: Record<PreviewKind, (day: string) => LevelDef> = { rings: ringsDef, quarters: quartersDef };
+  // preview: Rings tried out on this phone only (development builds); nothing is sent or saved.
+  | { kind: 'daily'; day: string; preview?: boolean };
 
 const TWIST = { mirror: 'flipped left to right', turn: 'turned a quarter to the right' } as const;
 const recordText = (r: RunRecord) => (r.rounds ? `round ${r.rounds} in ${formatTime(r.ms)}` : 'none yet');
@@ -743,13 +739,12 @@ function Game() {
     }
   }
 
-  /**
-   * New Daily shapes tried out (development builds only): a local round, no server, no streak,
-   * nothing saved.
-   */
-  function startPreview(kind: PreviewKind) {
+  /** Rings preview (development builds only): a local round, no server, no streak, nothing saved. */
+  // Saved for later: nothing calls it while the preview link below is commented out.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  function startRingsPreview() {
     const day = utcDayString();
-    startRound(PREVIEW_DEFS[kind](day), { kind: 'daily', day, preview: kind });
+    startRound(ringsDef(day), { kind: 'daily', day, preview: true });
   }
 
   function startPlay() {
@@ -994,15 +989,8 @@ function Game() {
                 today={account.dailyToday}
                 loading={dailyLoading}
                 onPlay={startDaily}
-                previews={
-                  __DEV__
-                    ? [
-                        // Rings: saved for the future (2026-12-06). Remove the // to try it again.
-                        // { label: 'Try Rings', onPress: () => startPreview('rings') },
-                        { label: 'Try Spinning quarters', onPress: () => startPreview('quarters') },
-                      ]
-                    : undefined
-                }
+                // Rings preview: saved for the future (2026-12-06). Remove the // to try it again.
+                // onPreview={__DEV__ ? startRingsPreview : undefined}
               />
             }
           />
@@ -1257,9 +1245,9 @@ function Game() {
                 {run.kind === 'daily' && run.preview ? (
                   <>
                     <Stars count={stars} size={40} />
-                    <Text style={[type.display, styles.resultTitle]}>{allCorrect ? 'Solved!' : `${correctCount} of ${total} ${run.preview === 'rings' ? 'rings' : 'blocks'} right`}</Text>
+                    <Text style={[type.display, styles.resultTitle]}>{allCorrect ? 'Solved!' : `${correctCount} of ${total} rings right`}</Text>
                     <Text style={[type.body, styles.resultLine]}>
-                      {`${def.tag?.split(',')[0]} preview, ${playTime} ${playTime === 1 ? 'second' : 'seconds'}. Only on this phone: nothing is saved and the streak doesn't change.`}
+                      {`Rings preview, ${playTime} ${playTime === 1 ? 'second' : 'seconds'}. Only on this phone: nothing is saved and the streak doesn't change.`}
                     </Text>
                   </>
                 ) : run.kind === 'daily' ? (
@@ -1382,7 +1370,7 @@ function Game() {
                     <Block paint="wood" label={run.kind === 'survival' && run.mode === 'league' ? 'Board' : 'Home'} onPress={goHome} />
                   )}
                   {run.kind === 'daily' && run.preview ? (
-                    <Block paint="red" label="Try again" onPress={() => run.preview && startPreview(run.preview)} style={{ flex: 1 }} />
+                    <Block paint="red" label="Try again" onPress={startRingsPreview} style={{ flex: 1 }} />
                   ) : run.kind === 'daily' ? (
                     <Block paint="red" label={`Play ${openTier.title}`} onPress={() => startTier(openTier.key)} style={{ flex: 1 }} />
                   ) : run.kind === 'tier' ? (

@@ -6,18 +6,28 @@ import { hashString, type LevelDef } from './game.ts';
 import { schemeForDay, SCHEMES } from './palettes.ts';
 
 /**
- * From this UTC day on, the Daily puzzle is a 2 by 2 or a 3 by 3 in a random color set (decided
- * 2026-12-06), both picked from the day, so everyone gets the same. Days before it keep the old
- * weekday boards: the server rebuilds a day's board to check answers, so a day must never change.
+ * From this UTC day on, the Daily puzzle is a 2 by 2 in a new color set every day (decided
+ * 2026-12-06), the same for everyone. Days before it keep the old weekday boards: the server
+ * rebuilds a day's board to check answers, so a day must never change.
  */
 export const SMALL_DAILY_FROM = '2026-12-08';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-/** The two boards of the small Daily: [side, seconds to look, seconds for three stars]. */
-const SMALL: [size: 2 | 3, seconds: number, par: number][] = [
-  [2, 8, 10],
-  [3, 12, 25],
-];
+/** The small Daily: 2 by 2, seconds to look, seconds for three stars. */
+const SMALL = { size: 2, seconds: 8, par: 10 };
+/**
+ * The small Daily's colors: each day moves this many places along SCHEMES. 5 shares no factor
+ * with the 12 sets, so every day has a different set than the day before, all 12 come up before
+ * any repeats, and they don't come in the list's order.
+ */
+const COLOR_STEP = 5;
+
+/** The color set of the small Daily on a day. */
+export function smallDailyScheme(day: string) {
+  const dayNumber = Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000);
+  const n = SCHEMES.length;
+  return SCHEMES[(((dayNumber * COLOR_STEP) % n) + n) % n];
+}
 
 /**
  * Before SMALL_DAILY_FROM. Sunday = 0 … Saturday = 6. Classic boards only (decided 2026-11-29).
@@ -72,35 +82,13 @@ export function ringsDef(day: string): LevelDef & { dayName: string } {
   };
 }
 
-/**
- * Spinning quarters (being tried out, 2026-12-06): a 4 by 4 board in four 2 by 2 blocks; a tap
- * spins a whole block a quarter turn. Preview only for now.
- */
-export function quartersDef(day: string): LevelDef & { dayName: string } {
-  const scheme = SCHEMES[hashString(`daily-colors:${day}`) % SCHEMES.length];
-  return {
-    id: 200,
-    title: 'Daily puzzle',
-    tag: `Spinning quarters, ${scheme.name} colors`,
-    dayName: DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()],
-    shape: 'quad',
-    rows: [2, 2],
-    palette: scheme.colors,
-    seconds: 12,
-    reveal: 'all',
-    pattern: 'random',
-    hints: 0,
-    parSeconds: 20,
-  };
-}
-
 /** The board for a day. id 200 keeps Daily scores apart from levels and Classic boards. */
 export function dailyDef(day: string): LevelDef & { dayName: string } {
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
   if (RINGS_DAILY_FROM !== null && day >= RINGS_DAILY_FROM) return ringsDef(day);
   if (day >= SMALL_DAILY_FROM) {
-    const [size, seconds, parSeconds] = SMALL[hashString(`daily-size:${day}`) % SMALL.length];
-    const scheme = SCHEMES[hashString(`daily-colors:${day}`) % SCHEMES.length];
+    const { size, seconds, par: parSeconds } = SMALL;
+    const scheme = smallDailyScheme(day);
     return {
       id: 200,
       title: 'Daily puzzle',

@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
-import { checkBoard, createRound, hasTurnSymmetry, lookOf, quadLook, tileCount } from '../game';
-import { dailyDef, msUntilNextDaily, quartersDef, RING_SLICES, RINGS, RINGS_DAILY_FROM, ringsDef, SMALL_DAILY_FROM, utcDayString } from '../daily';
+import { checkBoard, createRound, hasTurnSymmetry, lookOf, tileCount } from '../game';
+import { dailyDef, msUntilNextDaily, RING_SLICES, RINGS, RINGS_DAILY_FROM, ringsDef, SMALL_DAILY_FROM, utcDayString } from '../daily';
 import { SCHEMES } from '../palettes';
 
 describe('Daily puzzle', () => {
@@ -9,19 +9,20 @@ describe('Daily puzzle', () => {
     expect(utcDayString(Date.UTC(2026, 10, 30, 0, 0, 0))).toBe('2026-11-30');
   });
 
-  test('from SMALL_DAILY_FROM: a 2 by 2 or 3 by 3 in a random color set, the same for everyone', () => {
+  test('from SMALL_DAILY_FROM: a 2 by 2 in a new color set every day, the same for everyone', () => {
     const start = Date.parse(`${SMALL_DAILY_FROM}T00:00:00Z`);
     const days = Array.from({ length: 60 }, (_, i) => utcDayString(start + i * 86400000));
     const defs = days.map(dailyDef);
     for (const d of defs) {
-      expect([2, 3]).toContain(d.rows.length);
-      expect(d.rows.every((n) => n === d.rows.length)).toBe(true);
+      expect(d.rows).toEqual([2, 2]);
       expect(d.hints).toBe(0);
-      expect(d.seconds).toBe(d.rows.length === 2 ? 8 : 12);
+      expect(d.seconds).toBe(8);
+      expect(d.parSeconds).toBe(10);
     }
-    // Both sizes come up, colors aren't in a fixed order, and a day never changes.
-    expect(new Set(defs.map((d) => d.rows.length)).size).toBe(2);
-    expect(new Set(defs.map((d) => d.palette.join())).size).toBeGreaterThan(6);
+    // Never the same colors two days in a row; all 12 sets in any 12 days in a row.
+    defs.slice(1).forEach((d, i) => expect(d.palette).not.toEqual(defs[i].palette));
+    expect(new Set(defs.slice(0, SCHEMES.length).map((d) => d.palette.join())).size).toBe(SCHEMES.length);
+    // Not in the list's order, and a day never changes.
     const inOrder = defs.slice(1).every((d, i) => SCHEMES.findIndex((s) => s.colors === d.palette) === (SCHEMES.findIndex((s) => s.colors === defs[i].palette) + 1) % SCHEMES.length);
     expect(inOrder).toBe(false);
     expect(dailyDef(days[5])).toEqual(dailyDef(days[5]));
@@ -90,37 +91,5 @@ describe('Rings', () => {
   test('not the Daily yet: only the preview plays it', () => {
     expect(RINGS_DAILY_FROM).toBeNull();
     expect(dailyDef('2027-01-01').shape).toBe('square');
-  });
-});
-
-describe('Spinning quarters', () => {
-  const def = quartersDef('2026-12-10');
-
-  test('four blocks of four squares, each square with the four colors once', () => {
-    expect(tileCount(def)).toBe(4);
-    const r = createRound(def, 3);
-    for (const block of r.tiles) {
-      expect(block).toHaveLength(16);
-      for (let s = 0; s < 4; s++) expect([...block.slice(s * 4, s * 4 + 4)].sort()).toEqual([...def.palette].sort());
-    }
-  });
-
-  test('a quarter turn moves each square one spot clockwise and turns it', () => {
-    const block = createRound(def, 4).tiles[0];
-    const once = quadLook(block, 1);
-    // The top-left square moves to the top-right spot, turned once.
-    expect(once.slice(4, 8)).toEqual(lookOf(block.slice(0, 4), 1));
-    // The bottom-left square moves to the top-left spot.
-    expect(once.slice(0, 4)).toEqual(lookOf(block.slice(12, 16), 1));
-    expect(quadLook(block, 4)).toEqual(block);
-  });
-
-  test('only one right turn per block, the answer solves it, and at most one block starts right', () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const r = createRound(def, seed);
-      for (const block of r.tiles) for (const k of [1, 2, 3]) expect(quadLook(block, k).join()).not.toBe(block.join());
-      expect(checkBoard(r, r.target).every(Boolean)).toBe(true);
-      expect(r.start.filter((s, i) => s === r.target[i]).length).toBeLessThanOrEqual(1);
-    }
   });
 });

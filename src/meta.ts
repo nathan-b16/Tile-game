@@ -61,7 +61,8 @@ export type Meta = {
 };
 
 /** Change this (and the text in src/WhatsNew.tsx) to show players who update a new window once. */
-export const CURRENT_NEWS = '2026-12-new-boards';
+// '-2': the Daily line changed (2026-12-06), so the window shows once more on phones that saw it.
+export const CURRENT_NEWS = '2026-12-new-boards-2';
 
 export const DEFAULT_META: Meta = {
   profile: { signedIn: false, provider: null, name: null, birthYear: null, renamedAt: null },
