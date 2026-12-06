@@ -2,7 +2,7 @@ import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Board } from './Board';
 import { createRound, formatTime, LevelDef, Round, RunRecord } from './game';
-import { COMING_SOON, ENDLESS, EndlessMode, FREE_FOR_TEST, GAME_GOAL, GROUPS, LEVELS, PALETTES, prevOpenLevel, tierDef, Tier, TIERS, TierKey, CLASSIC_COMING_SOON } from './levels';
+import { COMING_SOON, ENDLESS, EndlessMode, FREE_FOR_TEST, GAME_GOAL, GROUPS, LEVELS, PALETTES, prevOpenLevel, tierDef, Tier, TIERS, TierKey, SHOWN_TIERS } from './levels';
 import { useFit } from './layout';
 import { Sheet } from './Sheet';
 import type { Trophy } from './meta';
@@ -52,7 +52,8 @@ export function Home(p: Props) {
 
   // The hero is the biggest classic board you've opened.
   const current = [...TIERS].reverse().find((t) => p.tierUnlocked(t.key)) ?? TIERS[0];
-  const currentNext = TIERS[TIERS.indexOf(current) + 1];
+  // The next board players can see (hidden ones are left out: src/levels.ts, CLASSIC_HIDDEN).
+  const currentNext = SHOWN_TIERS[SHOWN_TIERS.indexOf(current) + 1];
   const collected = Math.min(p.tierStars[current.key], current.goal);
   const heroKey = `${current.key}-${p.tierPalette[current.key]}`;
 
@@ -125,11 +126,7 @@ export function Home(p: Props) {
           <Groove value={collected / current.goal} style={{ flex: 1 }} />
         </View>
         <Text style={[type.body, styles.nextLine]}>
-          {currentNext && CLASSIC_COMING_SOON.has(currentNext.key)
-            ? collected >= current.goal
-              ? `Every star collected. ${currentNext.title} is coming soon.`
-              : `Collect all ${current.goal} stars. ${currentNext.title} is coming soon.`
-            : currentNext
+          {currentNext
             ? `Collect ${current.goal} stars to open ${currentNext.title}.`
             : collected >= current.goal
               ? 'Every star collected. Try the twists next.'
@@ -148,11 +145,11 @@ export function Home(p: Props) {
       <Sheet persistent visible={drawerOpen} onClose={() => setDrawerOpen(false)} title="All games">
             <View style={styles.group}>
               <Text style={[type.display, styles.groupTitle, { color: INK.soft }]}>Classic</Text>
-              {TIERS.map((t, i) => (
+              {SHOWN_TIERS.map((t, i) => (
                 <TierRow
                   key={t.key}
                   tier={t}
-                  prev={TIERS[i - 1]}
+                  prev={SHOWN_TIERS[i - 1]}
                   stars={p.tierStars[t.key]}
                   colors={PALETTES[p.tierPalette[t.key]].name}
                   open={p.tierUnlocked(t.key)}
@@ -301,19 +298,6 @@ function StarCount({ value, goal }: { value: number; goal: number }) {
 
 function TierRow(p: { tier: Tier; prev?: Tier; stars: number; colors: string; open: boolean; onPress: () => void }) {
   const shown = Math.min(p.stars, p.tier.goal);
-  // Held back for now (src/levels.ts): the board's name and picture, but no stars and no play.
-  if (CLASSIC_COMING_SOON.has(p.tier.key)) {
-    return (
-      <Row
-        glyph={<BoardGlyph shape="square" rows={Array(p.tier.rows).fill(p.tier.cols)} />}
-        title={p.tier.title}
-        line="Coming soon"
-        right={<LockIcon />}
-        disabled
-        onPress={() => {}}
-      />
-    );
-  }
   return (
     <Row
       glyph={<BoardGlyph shape="square" rows={Array(p.tier.rows).fill(p.tier.cols)} />}

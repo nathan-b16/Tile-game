@@ -225,20 +225,24 @@ export const TIERS: Tier[] = [
 ];
 
 /**
- * Classic boards held back for the closed test (decided 2026-12-06): shown as "Coming soon" and
- * can't be played. Remove a key here to bring that board back (docs/launch-day-preparation.md).
+ * Classic boards held back for the closed test (decided 2026-12-06): hidden everywhere (not in All
+ * games, never on the home screen) and can't be played; their saved stars are kept. Remove a key
+ * here to bring that board back (docs/launch-day-preparation.md).
  */
-export const CLASSIC_COMING_SOON = new Set<TierKey>([4]);
+export const CLASSIC_HIDDEN = new Set<TierKey>([4]);
+
+/** The Classic boards players can see, in order. */
+export const SHOWN_TIERS = TIERS.filter((t) => !CLASSIC_HIDDEN.has(t.key));
 
 export const tierOf = (key: TierKey) => TIERS.find((t) => t.key === key)!;
 
 /**
  * A Classic board opens once the board before it has all its stars. A player with stars on this
  * board or a later one keeps it open, so saves from before 2 by 2 and 2 by 3 don't lose 3 by 3.
- * Coming soon boards never open.
+ * Hidden boards never open.
  */
 export function tierOpen(key: TierKey, stars: Partial<Record<TierKey, number>>) {
-  if (CLASSIC_COMING_SOON.has(key)) return false;
+  if (CLASSIC_HIDDEN.has(key)) return false;
   const i = TIERS.findIndex((t) => t.key === key);
   if (i <= 0) return true;
   const prev = TIERS[i - 1];

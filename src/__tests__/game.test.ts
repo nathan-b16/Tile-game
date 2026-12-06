@@ -15,7 +15,7 @@ import {
   spotStars,
   tileCount,
 } from '../game';
-import { CLASSIC_COMING_SOON, LEVELS, survivalDef, tierDef, tierOf, tierOpen, TIERS } from '../levels';
+import { CLASSIC_HIDDEN, LEVELS, SHOWN_TIERS, survivalDef, tierDef, tierOf, tierOpen, TIERS } from '../levels';
 
 const byId = (id: number) => LEVELS.find((l) => l.id === id)!;
 const ALL_DEFS: LevelDef[] = [...LEVELS, ...TIERS.map((t) => tierDef(t, 0)), ...TIERS.map((t) => tierDef(t, 1)), survivalDef(1), survivalDef(12), survivalDef(1, 'classic')];
@@ -181,10 +181,11 @@ describe('Classic boards', () => {
     expect(tierOpen(3, { ...none, 2: 50, 23: 50 })).toBe(true);
   });
 
-  test('4 by 4 is Coming soon for the closed test: never open', () => {
-    expect(CLASSIC_COMING_SOON.has(4)).toBe(true);
+  test('4 by 4 is hidden for the closed test: never open, not shown', () => {
+    expect(CLASSIC_HIDDEN.has(4)).toBe(true);
     expect(tierOpen(4, { 2: 50, 23: 50, 3: 50, 4: 0, 5: 0 })).toBe(false);
     expect(tierOpen(4, { 3: 50, 4: 30, 5: 0 })).toBe(false);
+    expect(SHOWN_TIERS.map((t) => t.title)).toEqual(['2 by 2', '2 by 3', '3 by 3']);
   });
 
   test('saves from before 2 by 2 and 2 by 3 keep 3 by 3 open, and get 2 by 3 too', () => {

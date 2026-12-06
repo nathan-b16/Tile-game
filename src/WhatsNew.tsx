@@ -4,7 +4,7 @@ import { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FlameIcon } from './DailyCard';
 import { Sheet } from './Sheet';
-import { BoardGlyph, Block, LockIcon, StarIcon, type } from './ui';
+import { BoardGlyph, Block, StarIcon, type } from './ui';
 
 const ITEMS: { icon: ReactNode; title: string; line: string }[] = [
   {
@@ -26,11 +26,6 @@ const ITEMS: { icon: ReactNode; title: string; line: string }[] = [
     icon: <BoardGlyph shape="square" rows={[3, 3, 3]} />,
     title: 'Echo is open',
     line: 'Tiles light up one at a time. Repeat the sequence as it grows. Find it in All games.',
-  },
-  {
-    icon: <LockIcon size={26} />,
-    title: '4 by 4 is resting',
-    line: "It's coming back soon.",
   },
 ];
 

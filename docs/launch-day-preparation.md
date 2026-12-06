@@ -25,13 +25,13 @@ export const ENDLESS_UNLIMITED = false;              // true = no 3-runs-a-day l
   became Coming soon and the chain's first step, a 4 by 4 win, could no longer be reached).
 - **Now:** `new Set<number>([12])`: Echo is open to everyone.
 
-**Classic 4 by 4** is held back too (decided 2026-12-06): `CLASSIC_COMING_SOON` in `src/levels.ts`.
+**Classic 4 by 4** is held back too (decided 2026-12-06): `CLASSIC_HIDDEN` in `src/levels.ts`.
 
 ```ts
-export const CLASSIC_COMING_SOON = new Set<TierKey>([4]);   // launch: new Set<TierKey>([])
+export const CLASSIC_HIDDEN = new Set<TierKey>([4]);   // launch: new Set<TierKey>([])
 ```
 
-It shows as "4 by 4, Coming soon" in All games, and 3 by 3 is the biggest Classic board.
+It is hidden everywhere (not in All games, never on the home screen) and 3 by 3 is the biggest Classic board. Stars players already have on it are kept.
 
 **How to send each step, so Google Play sees it:** Google Play only sees versions you **upload**.
 An EAS Update (`eas update`) reaches testers' phones but Google never sees it. So for each step:
