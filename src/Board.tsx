@@ -95,6 +95,8 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
   // Each tile plays its own sound the moment its hop or shake starts (see Tile), so they can't drift.
   const wave = revealCheck && results ? waveSounds(results, checked) : [];
   const lastTile = checked[checked.length - 1];
+  // Octagons and pentagons overlap their neighbours' boxes, so one layer over the board picks the tile.
+  const picked = shape === 'oct' || shape === 'pent';
 
   return (
     <View style={{ width, height: boardH }}>
@@ -130,13 +132,15 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
             shape={shape}
             colors={colors[i]}
             turns={turns[i]}
-            width={tileW}
+            width={pos.w ?? tileW}
             x={pos.x}
             y={pos.y}
-            disabled={disabled || isLocked || !inPlay || shape === 'tri' || shape === 'ring'}
+            disabled={disabled || isLocked || !inPlay || shape === 'tri' || shape === 'ring' || picked}
             onPress={() => onRotate?.(i)}
             down={pos.down}
             band={shape === 'ring' ? ringBand(i, tiles.length) : undefined}
+            angle={pos.angle}
+            reach={pos.reach}
             hidden={!inPlay || (litIndex !== undefined && litIndex !== null && litIndex !== i)}
             outline={outline}
             badge={badge}
@@ -177,6 +181,17 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
         />
       )}
 
+      {picked && !disabled && onRotate && (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPressIn={(e) => {
+            const { locationX, locationY } = e.nativeEvent;
+            const i = pickPolygon(tiles, colors, tileW, locationX, locationY);
+            if (i >= 0 && !locked.includes(i) && (!active || active.includes(i))) onRotate(i);
+          }}
+        />
+      )}
+
       {/* Triangles interlock, so one layer over the whole board decides which one you tapped:
           the triangle under your finger, or the nearest one if you hit the gap between them. */}
       {shape === 'tri' && !disabled && onRotate && (
@@ -194,6 +209,26 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
     </View>
   );
 });
+
+/**
+ * Octagons, diamonds, pentagons: the tile under (x, y). Distance to each middle is measured in
+ * that tile's own size (middle to the middle of a side), so on the side two tiles share both count
+ * the same, and the smaller diamond still wins its own area.
+ */
+export function pickPolygon(tiles: Pos[], colors: ColorName[][], tileW: number, x: number, y: number) {
+  let best = -1;
+  let bestD = Infinity;
+  tiles.forEach((t, i) => {
+    const w = t.w ?? tileW;
+    const apothem = (w / 2) * (t.reach ?? 1) * Math.cos(Math.PI / colors[i].length);
+    const d = Math.hypot(x - (t.x + w / 2), y - (t.y + w / 2)) / apothem;
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  return bestD <= 1.2 ? best : -1;
+}
 
 /** Index of the ring under (x, y): the one whose band is nearest, or -1 on the hub or outside. */
 export function pickRing(count: number, width: number, x: number, y: number) {

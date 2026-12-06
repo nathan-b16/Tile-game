@@ -49,7 +49,13 @@ type Props = {
   symbols?: Record<string, number>;
   /** Rings only: this ring's inner and outer radius, as parts of the board's radius (ringBand). */
   band?: { inner: number; outer: number };
+  /** Octagons and pentagons: the first corner's angle and the corners' reach (see Pos in layout.ts). */
+  angle?: number;
+  reach?: number;
 };
+
+/** Octagons, diamonds and pentagons are drawn a little smaller than their box, so the groove shows. */
+const POLY_SCALE = 0.95;
 
 /** A full ring between radius r1 and r2 around (c, c), for an even-odd filled Path. */
 function annulus(c: number, r1: number, r2: number) {
@@ -102,14 +108,17 @@ function polyPoints(n: number, cx: number, cy: number, r: number, a0: number) {
 }
 
 /** Outline of a hexagon or triangle tile inside its w×h box. */
-function shapePoints(shape: Shape, w: number, h: number, inset = 0, down = false) {
+function shapePoints(shape: Shape, w: number, h: number, inset = 0, down = false, poly?: { n: number; angle: number; reach: number }) {
+  if (poly) return polyPoints(poly.n, w / 2, h / 2, (w / 2) * poly.reach * POLY_SCALE - inset, poly.angle);
   if (shape === 'tri') return polyPoints(3, w / 2, h / 2, (w / 2) * TRI_SCALE - inset, down ? 90 : -90);
   return polyPoints(6, w / 2, h / 2, h / 2 - inset, -90);
 }
 
 const toStr = (pts: { x: number; y: number }[]) => pts.map((p) => `${p.x},${p.y}`).join(' ');
 
-function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check, symbols, band }: Props) {
+function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden, outline, badge, down, enterKind, enterDelay = 0, check, symbols, band, angle = -90, reach = 1 }: Props) {
+  // Octagons, diamonds and pentagons: any number of corners, turned to fit the board.
+  const poly = shape === 'oct' || shape === 'pent' ? { n: colors.length, angle, reach } : undefined;
   // Rings: the box is the whole board; this ring runs from r1 to r2 around its middle.
   const isRing = shape === 'ring';
   const rc = width / 2;
@@ -209,7 +218,7 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
             const v = shapePoints(shape, width, height);
             spots = [0, 1, 2].map((k) => polygonSpot([center, v[(2 * k + 5) % 6], v[2 * k], v[(2 * k + 1) % 6]], center));
           } else {
-            const all = shapePoints(shape, width, height, 0, down);
+            const all = shapePoints(shape, width, height, 0, down, poly);
             // A triangle's wedges are narrow near the middle, but 1.5 would put the symbol on the
             // tile's edge, so they sit just a little further out and are smaller.
             spots = all.map((p, k) => polygonSpot([center, p, all[(k + 1) % all.length]], center, shape === 'tri' ? 1.2 : 1.15));
@@ -226,7 +235,7 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
   // a band for hexagons, the inner circle for triangles.
   const hitInset = shape === 'hex' ? height / 8 : 0;
   const hitSide = shape === 'tri' ? width * 0.27 : 0;
-  const pts = (inset = 0) => toStr(shapePoints(shape, width, height, inset, down));
+  const pts = (inset = 0) => toStr(shapePoints(shape, width, height, inset, down, poly));
 
   const blank = isRing ? (
     <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -318,7 +327,7 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
                     />
                   );
                 })
-              : shapePoints(shape, width, height, 0, down).map((p, k, all) => {
+              : shapePoints(shape, width, height, 0, down, poly).map((p, k, all) => {
               const q = all[(k + 1) % all.length];
               return (
                 <Polygon
@@ -465,6 +474,8 @@ function sameTile(a: Props, b: Props) {
     a.symbols === b.symbols &&
     a.band?.inner === b.band?.inner &&
     a.band?.outer === b.band?.outer &&
+    a.angle === b.angle &&
+    a.reach === b.reach &&
     !!a.onPress === !!b.onPress
   );
 }

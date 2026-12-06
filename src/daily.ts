@@ -2,7 +2,7 @@
 // Pure logic with no app imports, so the server (supabase/functions/_shared) uses the same file.
 // Run `npm run sync-shared` after changing it. See docs/roadmap-features-and-engineering.md (A1).
 import { hashString, type LevelDef } from './game';
-import { schemeForDay, SCHEMES } from './palettes';
+import { schemeForDay, SCHEMES, SCHEMES6 } from './palettes';
 
 /**
  * From this UTC day on, the Daily puzzle is a 2 by 2 or a 3 by 3 in a random color set (decided
@@ -63,6 +63,50 @@ export function ringsDef(day: string): LevelDef & { dayName: string } {
     shape: 'ring',
     rows: Array(RINGS).fill(1),
     palette: Array.from({ length: RING_SLICES }, (_, k) => scheme.colors[k % scheme.colors.length]),
+    seconds: 15,
+    reveal: 'all',
+    pattern: 'random',
+    hints: 0,
+    parSeconds: 30,
+  };
+}
+
+/**
+ * Octagons (being tried out, 2026-12-06): 2 by 2 octagons of eight slices (the day's four colors,
+ * each twice) with one diamond of the four colors in the gap between them. Preview only for now.
+ */
+export function octagonsDef(day: string): LevelDef & { dayName: string } {
+  const scheme = SCHEMES[hashString(`daily-colors:${day}`) % SCHEMES.length];
+  return {
+    id: 200,
+    title: 'Daily puzzle',
+    tag: `Octagons, ${scheme.name} colors`,
+    dayName: DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()],
+    shape: 'oct',
+    rows: [2, 2],
+    palette: [...scheme.colors, ...scheme.colors],
+    seconds: 15,
+    reveal: 'all',
+    pattern: 'random',
+    hints: 0,
+    parSeconds: 30,
+  };
+}
+
+/**
+ * Pentagons (being tried out, 2026-12-06): one pentagon in the middle and one on each of its five
+ * sides, in five colors (the day's six-color set without its last color). Preview only for now.
+ */
+export function pentagonsDef(day: string): LevelDef & { dayName: string } {
+  const scheme = SCHEMES6[hashString(`daily-colors:${day}`) % SCHEMES6.length];
+  return {
+    id: 200,
+    title: 'Daily puzzle',
+    tag: `Pentagons, ${scheme.name} colors`,
+    dayName: DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()],
+    shape: 'pent',
+    rows: [1, 5],
+    palette: scheme.colors.slice(0, 5),
     seconds: 15,
     reveal: 'all',
     pattern: 'random',

@@ -31,8 +31,11 @@ export type ColorName = keyof typeof COLORS;
  * 'tri' boards are pyramids: row r has 2r+1 triangles, alternating point-up / point-down.
  * 'ring' boards are one round dial: every "tile" is a whole ring (rows: one entry of 1 per ring,
  * innermost first), cut into palette.length slices, and a turn moves the ring by one slice.
+ * 'oct' boards are a grid of octagons (rows = octagons per row) with a small diamond in every gap
+ * between four of them: octagons use the whole palette (8 slices), diamonds its 4 different colors.
+ * 'pent' boards are a pentagon in the middle with one pentagon on each of its 5 sides (rows: [1, 5]).
  */
-export type Shape = 'square' | 'hex' | 'tri' | 'ring';
+export type Shape = 'square' | 'hex' | 'tri' | 'ring' | 'oct' | 'pent';
 
 export type LevelDef = {
   id: number;
@@ -125,7 +128,12 @@ export function shuffle<T>(arr: T[]): T[] {
 }
 
 export const sidesOf = (def: LevelDef) => def.palette.length;
-export const tileCount = (def: LevelDef) => def.rows.reduce((a, b) => a + b, 0);
+/** Octagon boards: how many of the tiles are octagons (the diamonds in the gaps come after them). */
+export const octagonCount = (def: Pick<LevelDef, 'rows'>) => def.rows.reduce((a, b) => a + b, 0);
+export const tileCount = (def: LevelDef) =>
+  def.shape === 'oct'
+    ? octagonCount(def) + (def.rows.length - 1) * (def.rows[0] - 1)
+    : def.rows.reduce((a, b) => a + b, 0);
 export const norm = (turns: number, sides: number) => ((turns % sides) + sides) % sides;
 
 // ---------- Matching-edge hexagons ----------
@@ -210,17 +218,21 @@ function buildRound(def: LevelDef): Round {
       target = Array.from({ length: count }, () => randInt(sides));
     } while (new Set(target).size < 3);
     tiles = look.map((l, i) => l.map((_, k) => l[(k + target[i]) % sides]));
-  } else if (def.shape === 'ring') {
-    // A ring's palette repeats colors, so an order like red-blue-red-blue would look the same
-    // after some turns and the answer wouldn't be the only one. Shuffle until it can't.
-    tiles = Array.from({ length: count }, () => {
+  } else if (def.shape === 'ring' || def.shape === 'oct') {
+    // A ring's or octagon's palette repeats colors, so an order like red-blue-red-blue would look
+    // the same after some turns and the answer wouldn't be the only one. Shuffle until it can't.
+    // Octagon boards' diamonds get the four different colors once each.
+    const octagons = def.shape === 'oct' ? octagonCount(def) : count;
+    const four = [...new Set(def.palette)];
+    tiles = Array.from({ length: count }, (_, i) => {
+      if (i >= octagons) return shuffle(four);
       let t: ColorName[];
       do t = shuffle(def.palette);
       while (hasTurnSymmetry(t));
       return t;
     });
     do {
-      target = Array.from({ length: count }, () => randInt(sides));
+      target = tiles.map((t) => randInt(t.length));
     } while (new Set(target).size < Math.min(3, count));
   } else {
     tiles = Array.from({ length: count }, () => shuffle(def.palette));
@@ -237,7 +249,8 @@ function buildRound(def: LevelDef): Round {
   // Start: scrambled, with at most a quarter of the tiles already right.
   let start: number[];
   do {
-    start = Array.from({ length: count }, () => randInt(sides));
+    // Each tile's own number of sides (octagon boards mix octagons and diamonds; elsewhere all equal).
+    start = tiles.map((t) => randInt(t.length));
   } while (start.filter((t, i) => t === target[i]).length > Math.floor(count / 4));
 
   // Spot the Change: turn 1-3 random tiles away from the pattern.
@@ -289,8 +302,8 @@ function transformBoard(def: LevelDef, tiles: ColorName[][], target: number[], k
 }
 
 export function checkBoard(round: Round, turns: number[]): boolean[] {
-  const sides = sidesOf(round.def);
-  return turns.map((t, i) => norm(t, sides) === round.target[i]);
+  // Each tile's own number of sides (the same as the palette's everywhere but octagon boards).
+  return turns.map((t, i) => norm(t, round.tiles[i].length) === round.target[i]);
 }
 
 /** 0 = failed (retry), 1 = ≥75% right, 2 = perfect, 3 = perfect + fast + no hints. */

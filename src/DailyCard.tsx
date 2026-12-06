@@ -21,11 +21,11 @@ type Props = {
   today: DailyResult | null;
   loading: boolean;
   onPlay: () => void;
-  /** Development builds only: try the Rings puzzle on this phone (nothing is saved). */
-  onPreview?: () => void;
+  /** Development builds only: new Daily shapes to try on this phone (nothing is saved). */
+  previews?: { label: string; onPress: () => void }[];
 };
 
-export function DailyCard({ connected, streak, today, loading, onPlay, onPreview }: Props) {
+export function DailyCard({ connected, streak, today, loading, onPlay, previews }: Props) {
   const def = dailyDef(utcDayString());
   const live = liveStreak(streak);
   const shields = streak?.shields ?? 0;
@@ -34,7 +34,7 @@ export function DailyCard({ connected, streak, today, loading, onPlay, onPreview
       <View style={{ flex: 1 }}>
         <Text style={[type.display, { fontSize: 19 }]}>{"Today's puzzle"}</Text>
         <Text style={[type.body, { fontSize: 13 }]} numberOfLines={1}>
-          {def.dayName} · {def.shape === 'ring' ? 'Rings' : `${def.rows.length} by ${def.rows.length}`}
+          {def.dayName} · {def.shape === 'ring' ? 'Rings' : def.shape === 'oct' ? 'Octagons' : def.shape === 'pent' ? 'Pentagons' : `${def.rows.length} by ${def.rows.length}`}
         </Text>
         <View style={styles.streakRow}>
           <FlameIcon size={18} lit={live.days > 0} />
@@ -44,10 +44,14 @@ export function DailyCard({ connected, streak, today, loading, onPlay, onPreview
           ))}
           {live.shieldsNeeded > 0 && <Text style={[type.bold, { fontSize: 11, color: PAINT.red.face }]}>Play today to keep it!</Text>}
         </View>
-        {onPreview && (
-          <Pressable onPress={onPreview} accessibilityRole="button" hitSlop={6} style={{ marginTop: 6, alignSelf: 'flex-start' }}>
-            <Text style={[type.bold, { fontSize: 13, color: PAINT.blue.face, textDecorationLine: 'underline' }]}>Try Rings (preview)</Text>
-          </Pressable>
+        {previews && previews.length > 0 && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 6 }}>
+            {previews.map((p) => (
+              <Pressable key={p.label} onPress={p.onPress} accessibilityRole="button" hitSlop={6}>
+                <Text style={[type.bold, { fontSize: 13, color: PAINT.blue.face, textDecorationLine: 'underline' }]}>{p.label}</Text>
+              </Pressable>
+            ))}
+          </View>
         )}
       </View>
       {!connected ? (
