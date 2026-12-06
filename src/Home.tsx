@@ -2,7 +2,7 @@ import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Board } from './Board';
 import { createRound, formatTime, LevelDef, Round, RunRecord } from './game';
-import { COMING_SOON, ENDLESS, EndlessMode, FREE_FOR_TEST, GAME_GOAL, GROUPS, LEVELS, PALETTES, prevOpenLevel, tierDef, Tier, TIERS, TierKey, SHOWN_TIERS } from './levels';
+import { COMING_SOON, ENDLESS, EndlessMode, FREE_FOR_TEST, GAME_GOAL, GROUPS, LEVELS, PALETTES, prevOpenLevel, tierDef, Tier, TIERS, TierKey, SHOWN_TIERS, CLASSIC_HIDDEN } from './levels';
 import { useFit } from './layout';
 import { Sheet } from './Sheet';
 import type { Trophy } from './meta';
@@ -156,6 +156,10 @@ export function Home(p: Props) {
                   onPress={() => launch(() => p.onStartTier(t.key))}
                 />
               ))}
+              {/* The next board, held back (src/levels.ts, CLASSIC_HIDDEN): no name, no picture, not playable. */}
+              {CLASSIC_HIDDEN.size > 0 && (
+                <Row glyph={<LockIcon />} title="Coming soon" line="A new game is on its way." right={null} disabled onPress={() => {}} />
+              )}
             </View>
 
             {GROUPS.map((g) => (

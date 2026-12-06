@@ -156,8 +156,8 @@ describe('Classic boards', () => {
     expect(TIERS.map((t) => t.title)).toEqual(['2 by 2', '2 by 3', '3 by 3', '4 by 4']);
     expect(tierDef(tierOf(2), 0).rows).toEqual([2, 2]);
     expect(tierDef(tierOf(2), 0).id).toBe(102);
-    // 2 by 3: two across, three down.
-    expect(tierDef(tierOf(23), 0).rows).toEqual([2, 2, 2]);
+    // 2 by 3: two rows of three tiles.
+    expect(tierDef(tierOf(23), 0).rows).toEqual([3, 3]);
     expect(tierDef(tierOf(23), 0).id).toBe(123);
     expect(tierDef(tierOf(4), 0).rows).toEqual([4, 4, 4, 4]);
   });

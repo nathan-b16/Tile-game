@@ -219,14 +219,15 @@ export type Tier = {
 /** In order: collecting a board's stars opens the next one. */
 export const TIERS: Tier[] = [
   { key: 2, cols: 2, rows: 2, title: '2 by 2', goal: GAME_GOAL, seconds: 8, hints: 1, parSeconds: 10 },
-  { key: 23, cols: 2, rows: 3, title: '2 by 3', goal: GAME_GOAL, seconds: 10, hints: 1, parSeconds: 16 },
+  // 2 rows of 3 tiles (named rows by columns, as decided 2026-12-06).
+  { key: 23, cols: 3, rows: 2, title: '2 by 3', goal: GAME_GOAL, seconds: 10, hints: 1, parSeconds: 16 },
   { key: 3, cols: 3, rows: 3, title: '3 by 3', goal: GAME_GOAL, seconds: 15, hints: 2, parSeconds: 25 },
   { key: 4, cols: 4, rows: 4, title: '4 by 4', goal: GAME_GOAL, seconds: 20, hints: 3, parSeconds: 45 },
 ];
 
 /**
- * Classic boards held back for the closed test (decided 2026-12-06): hidden everywhere (not in All
- * games, never on the home screen) and can't be played; their saved stars are kept. Remove a key
+ * Classic boards held back for the closed test (decided 2026-12-06): hidden (All games shows a
+ * plain "Coming soon" row instead) and can't be played; their saved stars are kept. Remove a key
  * here to bring that board back (docs/launch-day-preparation.md).
  */
 export const CLASSIC_HIDDEN = new Set<TierKey>([4]);

@@ -31,7 +31,7 @@ export const ENDLESS_UNLIMITED = false;              // true = no 3-runs-a-day l
 export const CLASSIC_HIDDEN = new Set<TierKey>([4]);   // launch: new Set<TierKey>([])
 ```
 
-It is hidden everywhere (not in All games, never on the home screen) and 3 by 3 is the biggest Classic board. Stars players already have on it are kept.
+It is hidden (never on the home screen; in All games a plain "Coming soon" row with no name or picture sits below 3 by 3), and 3 by 3 is the biggest Classic board. Stars players already have on it are kept.
 
 **How to send each step, so Google Play sees it:** Google Play only sees versions you **upload**.
 An EAS Update (`eas update`) reaches testers' phones but Google never sees it. So for each step:
