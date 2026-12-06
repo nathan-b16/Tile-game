@@ -2,7 +2,7 @@
 // survive closing the app.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { RunRecord } from './game';
-import type { EndlessMode } from './levels';
+import type { EndlessMode, TierSize } from './levels';
 import { DEFAULT_META, mergeMeta, Meta } from './meta';
 import { DEFAULT_EQUIPPED, DEFAULT_OWNED, Equipped, Owned } from './skins';
 
@@ -12,8 +12,8 @@ export type Save = {
   /** Best stars per Shapes/Twists level id. */
   best: Record<number, number>;
   /** Classic boards: stars earned so far (progress, never goes down) and next color set. */
-  tierStars: Record<3 | 4 | 5, number>;
-  tierPalette: Record<3 | 4 | 5, number>;
+  tierStars: Record<TierSize, number>;
+  tierPalette: Record<TierSize, number>;
   /**
    * Shapes/Twists: the color set (index into its list) of each level's next round, by level id. It
    * only moves on when a round is finished, so leaving and reopening keeps the same colors.
@@ -38,8 +38,8 @@ export type Save = {
 
 export const EMPTY_SAVE: Save = {
   best: {},
-  tierStars: { 3: 0, 4: 0, 5: 0 },
-  tierPalette: { 3: 0, 4: 0, 5: 0 },
+  tierStars: { 2: 0, 3: 0, 4: 0, 5: 0 },
+  tierPalette: { 2: 0, 3: 0, 4: 0, 5: 0 },
   levelScheme: {},
   survivalBest: { grow: { rounds: 0, ms: 0 }, classic: { rounds: 0, ms: 0 }, league: { rounds: 0, ms: 0 }, cup: { rounds: 0, ms: 0 }, cupFinal: { rounds: 0, ms: 0 } },
   starWallet: 0,
@@ -75,6 +75,9 @@ export function normalizeSave(raw: unknown): Save {
   return {
     ...EMPTY_SAVE,
     ...data,
+    // Saves from before 2 by 2 have no size 2 entry.
+    tierStars: { ...EMPTY_SAVE.tierStars, ...data.tierStars },
+    tierPalette: { ...EMPTY_SAVE.tierPalette, ...data.tierPalette },
     owned: { ...EMPTY_SAVE.owned, ...data.owned },
     equipped: { ...EMPTY_SAVE.equipped, ...data.equipped },
     survivalBest: { ...EMPTY_SAVE.survivalBest, ...data.survivalBest },

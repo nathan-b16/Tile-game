@@ -15,7 +15,7 @@ import {
   spotStars,
   tileCount,
 } from '../game';
-import { LEVELS, survivalDef, tierDef, TIERS } from '../levels';
+import { LEVELS, survivalDef, tierDef, tierOf, tierOpen, TIERS, WARM_UP_GOAL } from '../levels';
 
 const byId = (id: number) => LEVELS.find((l) => l.id === id)!;
 const ALL_DEFS: LevelDef[] = [...LEVELS, ...TIERS.map((t) => tierDef(t, 0)), ...TIERS.map((t) => tierDef(t, 1)), survivalDef(1), survivalDef(12), survivalDef(1, 'classic')];
@@ -35,7 +35,7 @@ describe('createRound', () => {
   });
 
   test('the start is scrambled: at most a quarter of the tiles already right', () => {
-    const def = tierDef(TIERS[1], 0);
+    const def = tierDef(tierOf(4), 0);
     for (let k = 0; k < 50; k++) {
       const r = createRound(def);
       const right = r.start.filter((t, i) => t === r.target[i]).length;
@@ -79,19 +79,19 @@ describe('createRound', () => {
 
 describe('seeded rounds', () => {
   test('the same seed builds exactly the same round', () => {
-    const def = tierDef(TIERS[1], 1);
+    const def = tierDef(tierOf(4), 1);
     expect(createRound(def, 12345)).toEqual(createRound(def, 12345));
   });
 
   test('different seeds build different rounds', () => {
-    const def = tierDef(TIERS[1], 0);
+    const def = tierDef(tierOf(4), 0);
     expect(createRound(def, 1).start).not.toEqual(createRound(def, 2).start);
   });
 
   test('a seeded round leaves normal randomness alone afterwards', () => {
-    createRound(tierDef(TIERS[0], 0), 7);
-    const a = createRound(tierDef(TIERS[0], 0));
-    const b = createRound(tierDef(TIERS[0], 0));
+    createRound(tierDef(tierOf(3), 0), 7);
+    const a = createRound(tierDef(tierOf(3), 0));
+    const b = createRound(tierDef(tierOf(3), 0));
     expect(a.start).not.toEqual(b.start);
   });
 
@@ -105,14 +105,14 @@ describe('seeded rounds', () => {
 
 describe('checkBoard', () => {
   test('extra full turns still count as right', () => {
-    const def = tierDef(TIERS[0], 0);
+    const def = tierDef(tierOf(3), 0);
     const r = createRound(def, 3);
     const turned = r.target.map((t) => t + 4 * 3);
     expect(checkBoard(r, turned).every(Boolean)).toBe(true);
   });
 
   test('marks exactly the wrong tiles', () => {
-    const r = createRound(tierDef(TIERS[0], 0), 9);
+    const r = createRound(tierDef(tierOf(3), 0), 9);
     const turns = [...r.target];
     turns[2] += 1;
     turns[5] += 2;
@@ -122,7 +122,7 @@ describe('checkBoard', () => {
 });
 
 describe('scoring', () => {
-  const def = tierDef(TIERS[0], 0); // 9 tiles, par 25 s
+  const def = tierDef(tierOf(3), 0); // 9 tiles, par 25 s
   test('scoreStars', () => {
     expect(scoreStars(def, 6, 10, 0)).toBe(0); // under 75%
     expect(scoreStars(def, 7, 10, 0)).toBe(1); // 78%
@@ -148,6 +148,40 @@ describe('scoring', () => {
     expect(betterRun({ rounds: 5, ms: 1000 }, { rounds: 5, ms: 2000 })).toBe(true);
     expect(betterRun({ rounds: 5, ms: 3000 }, { rounds: 5, ms: 2000 })).toBe(false);
     expect(betterRun({ rounds: 0, ms: 0 }, { rounds: 0, ms: 100 })).toBe(false);
+  });
+});
+
+describe('Classic boards', () => {
+  test('2 by 2 comes first, then 3 by 3 and 4 by 4', () => {
+    expect(TIERS.map((t) => t.title)).toEqual(['2 by 2', '3 by 3', '4 by 4']);
+    const def = tierDef(tierOf(2), 0);
+    expect(def.rows).toEqual([2, 2]);
+    expect(def.id).toBe(102);
+  });
+
+  test('2 by 2 scoring: one wrong tile of four is still a star', () => {
+    const def = tierDef(tierOf(2), 0); // par 10 s
+    expect(scoreStars(def, 2, 5, 0)).toBe(0);
+    expect(scoreStars(def, 3, 5, 0)).toBe(1);
+    expect(scoreStars(def, 4, 10, 0)).toBe(3);
+    expect(scoreStars(def, 4, 11, 0)).toBe(2);
+  });
+
+  test('a new player starts on 2 by 2; its stars open 3 by 3, then 3 by 3 opens 4 by 4', () => {
+    const none = { 2: 0, 3: 0, 4: 0, 5: 0 };
+    expect(tierOpen(2, none)).toBe(true);
+    expect(tierOpen(3, none)).toBe(false);
+    expect(tierOpen(3, { ...none, 2: WARM_UP_GOAL - 1 })).toBe(false);
+    expect(tierOpen(3, { ...none, 2: WARM_UP_GOAL })).toBe(true);
+    expect(tierOpen(4, { ...none, 2: WARM_UP_GOAL, 3: 49 })).toBe(false);
+    expect(tierOpen(4, { ...none, 2: WARM_UP_GOAL, 3: 50 })).toBe(true);
+  });
+
+  test('saves from before 2 by 2 keep the boards they had open', () => {
+    // An older save has no size 2 entry at all.
+    expect(tierOpen(3, { 3: 12, 4: 0, 5: 0 })).toBe(true);
+    expect(tierOpen(3, { 3: 50, 4: 7, 5: 0 })).toBe(true);
+    expect(tierOpen(4, { 3: 50, 4: 7, 5: 0 })).toBe(true);
   });
 });
 

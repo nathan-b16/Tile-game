@@ -12,7 +12,7 @@ Two tiers only: **Free** and **Premium** ($4.99, one-time purchase).
 
 | | **Free** | **Premium**: $4.99 once |
 |---|---|---|
-| **Classic** boards 3×3, 4×4, 5×5 (star collections) | ✓ | ✓ |
+| **Classic** boards 2×2 (warm-up), 3×3, 4×4, 5×5 (star collections) | ✓ | ✓ |
 | **Daily puzzle** (to be built) | ✓ | ✓ |
 | **Endless**: Survival, Classic Survival | 3 runs a day | Unlimited |
 | **Shapes**: Flower, Cubes, Triangles, Honeycomb | — | ✓ |

@@ -2,7 +2,7 @@ import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Board } from './Board';
 import { createRound, formatTime, LevelDef, Round, RunRecord } from './game';
-import { COMING_SOON, ENDLESS, EndlessMode, FREE_FOR_TEST, GAME_GOAL, GROUPS, LEVELS, PALETTES, prevOpenLevel, tierDef, Tier, TIERS } from './levels';
+import { COMING_SOON, ENDLESS, EndlessMode, FREE_FOR_TEST, GAME_GOAL, GROUPS, LEVELS, PALETTES, prevOpenLevel, tierDef, Tier, TIERS, TierSize } from './levels';
 import { useFit } from './layout';
 import { Sheet } from './Sheet';
 import type { Trophy } from './meta';
@@ -12,7 +12,7 @@ import { PREMIUM_SHOWN } from './Paywall';
 import { ChampionsCupTrophy } from './ChampionsCup';
 import { TESTING } from './testing';
 
-type Size = 3 | 4 | 5;
+type Size = TierSize;
 
 type Props = {
   best: Record<number, number>;

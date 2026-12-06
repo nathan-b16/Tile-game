@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { COLORS } from '../game';
 import { CLASSIC, randomSchemeIndex, SCHEMES, SCHEMES3, SCHEMES6, schemeForDay, schemesFor, SUNSET } from '../palettes';
-import { GAME_GOAL, GROUPS, levelDef, LEVELS, PALETTES, tierDef, TIERS } from '../levels';
+import { GAME_GOAL, GROUPS, levelDef, LEVELS, PALETTES, tierDef, tierOf, TIERS, WARM_UP_GOAL } from '../levels';
 
 // ---- Color distance (CIE Lab, "delta E"): about 20 is easy to tell apart, under 10 is hard ----
 const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -93,9 +93,9 @@ describe.each([
 
 describe('where schemes are used', () => {
   test('a Classic board uses the scheme it is given, wrapping around the list', () => {
-    expect(tierDef(TIERS[0], 0).palette).toEqual(CLASSIC);
-    expect(tierDef(TIERS[1], 3).palette).toEqual(SCHEMES[3].colors);
-    expect(tierDef(TIERS[1], SCHEMES.length).palette).toEqual(CLASSIC);
+    expect(tierDef(tierOf(3), 0).palette).toEqual(CLASSIC);
+    expect(tierDef(tierOf(4), 3).palette).toEqual(SCHEMES[3].colors);
+    expect(tierDef(tierOf(4), SCHEMES.length).palette).toEqual(CLASSIC);
   });
 
   test('every Shape and Twist takes a color set with its own number of colors', () => {
@@ -112,11 +112,11 @@ describe('where schemes are used', () => {
     expect(levelDef(LEVELS.find((l) => l.title === 'Flower')!, 1).palette).toEqual(SCHEMES6[1].colors);
   });
 
-  test('the Heart is gone, and every game collects 50 stars', () => {
+  test('the Heart is gone, and every game collects 50 stars except the 2 by 2 warm-up', () => {
     expect(LEVELS.map((l) => l.title)).not.toContain('Heart');
     expect(GROUPS.flatMap((g) => g.ids).every((id) => LEVELS.some((l) => l.id === id))).toBe(true);
     expect(GAME_GOAL).toBe(50);
-    expect(TIERS.map((t) => t.goal)).toEqual([50, 50]);
+    expect(TIERS.map((t) => [t.size, t.goal])).toEqual([[2, WARM_UP_GOAL], [3, 50], [4, 50]]);
   });
 
   test('the Daily puzzle: a different scheme every day, the same for everyone', () => {

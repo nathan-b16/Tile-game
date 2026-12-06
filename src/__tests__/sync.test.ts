@@ -11,11 +11,11 @@ const save = (over: Partial<Save> = {}): Save => ({ ...EMPTY_SAVE, ...over, meta
 
 describe('mergeSaves (cloud save)', () => {
   test('numbers keep the higher value', () => {
-    const local = save({ best: { 8: 3, 10: 1 }, tierStars: { 3: 40, 4: 2, 5: 0 }, starWallet: 50, crowns: 5, shields: 1 });
-    const cloud = save({ best: { 8: 1, 10: 2, 11: 3 }, tierStars: { 3: 30, 4: 9, 5: 0 }, starWallet: 80, crowns: 2, shields: 2 });
+    const local = save({ best: { 8: 3, 10: 1 }, tierStars: { 2: 9, 3: 40, 4: 2, 5: 0 }, starWallet: 50, crowns: 5, shields: 1 });
+    const cloud = save({ best: { 8: 1, 10: 2, 11: 3 }, tierStars: { 2: 4, 3: 30, 4: 9, 5: 0 }, starWallet: 80, crowns: 2, shields: 2 });
     const m = mergeSaves(local, cloud);
     expect(m.best).toEqual({ 8: 3, 10: 2, 11: 3 });
-    expect(m.tierStars).toEqual({ 3: 40, 4: 9, 5: 0 });
+    expect(m.tierStars).toEqual({ 2: 9, 3: 40, 4: 9, 5: 0 });
     expect([m.starWallet, m.crowns, m.shields]).toEqual([80, 5, 2]);
   });
 
@@ -85,6 +85,12 @@ describe('normalizeSave (old or partial saves)', () => {
     expect(s.owned.animations).toEqual(EMPTY_SAVE.owned.animations);
     expect(s.meta.tutorialDone).toBe(true);
     expect(s.meta.settings.notify).toEqual(DEFAULT_META.settings.notify);
+  });
+
+  test('a save from before 2 by 2 gets an empty 2 by 2 and keeps its other boards', () => {
+    const s = normalizeSave({ tierStars: { 3: 50, 4: 23, 5: 0 }, tierPalette: { 3: 3, 4: 2, 5: 0 } });
+    expect(s.tierStars).toEqual({ 2: 0, 3: 50, 4: 23, 5: 0 });
+    expect(s.tierPalette).toEqual({ 2: 0, 3: 3, 4: 2, 5: 0 });
   });
 
   test('garbage becomes an empty save', () => {

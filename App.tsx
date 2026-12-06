@@ -39,22 +39,19 @@ import { Tutorial } from './src/Tutorial';
 import { WeeklyResults, WeekResult } from './src/WeeklyResults';
 import { Workshop } from './src/Workshop';
 import { fitBoard, MAX_WIDTH, useFit } from './src/layout';
-import { COMING_SOON, ENDLESS, ENDLESS_UNLIMITED, EndlessMode, FREE_FOR_TEST, GAME_GOAL, LEAGUE_NEEDS_PREMIUM, levelDef, NEXT_ROUND_STARS, LEVELS, nextOpenLevel, PALETTES, prevOpenLevel, survivalDef, tierDef, TIERS } from './src/levels';
+import { COMING_SOON, ENDLESS, ENDLESS_UNLIMITED, EndlessMode, FREE_FOR_TEST, GAME_GOAL, LEAGUE_NEEDS_PREMIUM, levelDef, NEXT_ROUND_STARS, LEVELS, nextOpenLevel, PALETTES, prevOpenLevel, survivalDef, tierDef, tierOf, tierOpen, TIERS, TierSize } from './src/levels';
 import { randomSchemeIndex, schemesFor } from './src/palettes';
 import { LOOK, PAINT, WOOD } from './src/theme';
 import { BackIcon, Block, BulbIcon, Groove, Stars, Tray, type, WoodGrain } from './src/ui';
 
 /** 'home' = the tab screens (Play, League, Workshop, Me); 'settings' sits on top of Me. */
 type Phase = 'home' | 'memorize' | 'play' | 'result' | 'settings';
-type Size = 3 | 4 | 5;
+type Size = TierSize;
 type Run =
   | { kind: 'level'; idx: number }
   | { kind: 'survival'; mode: EndlessMode; round: number }
   | { kind: 'tier'; size: Size }
   | { kind: 'daily'; day: string };
-
-const tierOf = (size: Size) => TIERS.find((t) => t.size === size)!;
-const prevTier = (size: Size) => TIERS[TIERS.findIndex((t) => t.size === size) - 1];
 
 const TWIST = { mirror: 'flipped left to right', turn: 'turned a quarter to the right' } as const;
 const recordText = (r: RunRecord) => (r.rounds ? `round ${r.rounds} in ${formatTime(r.ms)}` : 'none yet');
@@ -128,8 +125,8 @@ function Game() {
   /** Testing switches count only where they are shown (src/testing.ts). */
   const unlockAll = TESTING && unlockAllSwitch;
   /** Classic boards: stars collected so far, and which color set the next game uses. */
-  const [tierStars, setTierStars] = useState<Record<Size, number>>({ 3: 0, 4: 0, 5: 0 });
-  const [tierPalette, setTierPalette] = useState<Record<Size, number>>({ 3: 0, 4: 0, 5: 0 });
+  const [tierStars, setTierStars] = useState<Record<Size, number>>(EMPTY_SAVE.tierStars);
+  const [tierPalette, setTierPalette] = useState<Record<Size, number>>(EMPTY_SAVE.tierPalette);
   /** Shapes/Twists: each level's color set for its next round (moves on only after a finished round). */
   const [levelScheme, setLevelScheme] = useState<Record<number, number>>({});
   /** Set after a classic game: the board size it opened, if any. */
@@ -476,11 +473,10 @@ function Game() {
   const onRevealEnd = useCallback(() => handlers.current.playAfterWave(), []);
 
   // ---- Actions ----
-  /** Classic boards open by collecting stars on the size before. */
-  const tierUnlocked = (size: Size) => {
-    const prev = prevTier(size);
-    return unlockAll || !prev || tierStars[prev.size] >= prev.goal;
-  };
+  /** Classic boards open by collecting stars on the size before (src/levels.ts, tierOpen). */
+  const tierUnlocked = (size: Size) => unlockAll || tierOpen(size, tierStars);
+  /** The biggest Classic board open (the home screen's main game). */
+  const openTier = [...TIERS].reverse().find((t) => tierUnlocked(t.size)) ?? TIERS[0];
   /**
    * Shapes/Twists need Premium; then the first opens after a 4 by 4 win, the rest after the previous
    * playable level. Coming soon games (src/levels.ts) never open.
@@ -833,7 +829,8 @@ function Game() {
       // A good round moves on to the next color set for this board; otherwise the same colors again.
       if (s >= NEXT_ROUND_STARS) setTierPalette((p) => ({ ...p, [run.size]: (p[run.size] + 1) % PALETTES.length }));
       const next = TIERS[TIERS.indexOf(tier) + 1];
-      setJustOpened(next && before < tier.goal && after >= tier.goal ? next.size : null);
+      // (Not when it was open already: a save from before 2 by 2 keeps 3 by 3 open.)
+      setJustOpened(next && before < tier.goal && after >= tier.goal && !tierUnlocked(next.size) ? next.size : null);
     } else {
       // Endless: a round's rebuild time is added only when the round is cleared.
       const roundMs = Date.now() - playStart;
@@ -1342,7 +1339,7 @@ function Game() {
                     <Block paint="wood" label={run.kind === 'survival' && run.mode === 'league' ? 'Board' : 'Home'} onPress={goHome} />
                   )}
                   {run.kind === 'daily' ? (
-                    <Block paint="red" label="Play 3 by 3" onPress={() => startTier(3)} style={{ flex: 1 }} />
+                    <Block paint="red" label={`Play ${openTier.title}`} onPress={() => startTier(openTier.size)} style={{ flex: 1 }} />
                   ) : run.kind === 'tier' ? (
                     justOpened ? (
                       <>

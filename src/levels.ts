@@ -197,8 +197,11 @@ export function levelDef(level: LevelDef, schemeIdx: number): LevelDef {
   return { ...level, palette: s.colors, tag: level.tag, scheme: s.name };
 }
 
+/** Classic board sizes (2 = the 2 by 2 warm-up). */
+export type TierSize = 2 | 3 | 4 | 5;
+
 export type Tier = {
-  size: 3 | 4 | 5;
+  size: TierSize;
   title: string;
   /** Stars to collect on this board. Reaching it opens the next size. */
   goal: number;
@@ -207,12 +210,32 @@ export type Tier = {
   parSeconds: number;
 };
 
+/**
+ * 2 by 2 is a short warm-up before 3 by 3: a few good rounds open 3 by 3, so its goal is small
+ * (it also keeps an easy board from filling the star wallet). The rest collect GAME_GOAL.
+ */
+export const WARM_UP_GOAL = 9;
+
 export const TIERS: Tier[] = [
+  { size: 2, title: '2 by 2', goal: WARM_UP_GOAL, seconds: 8, hints: 1, parSeconds: 10 },
   { size: 3, title: '3 by 3', goal: GAME_GOAL, seconds: 15, hints: 2, parSeconds: 25 },
   { size: 4, title: '4 by 4', goal: GAME_GOAL, seconds: 20, hints: 3, parSeconds: 45 },
 ];
 
-/** A game on a classic board, in one of the color sets. Ids 103/104 keep them apart from levels. */
+export const tierOf = (size: TierSize) => TIERS.find((t) => t.size === size)!;
+
+/**
+ * A Classic board opens once the size before it has all its stars. A player with stars on this
+ * size or a bigger one keeps it open, so saves from before 2 by 2 existed don't lose 3 by 3.
+ */
+export function tierOpen(size: TierSize, stars: Partial<Record<TierSize, number>>) {
+  const i = TIERS.findIndex((t) => t.size === size);
+  if (i <= 0) return true;
+  const prev = TIERS[i - 1];
+  return (stars[prev.size] ?? 0) >= prev.goal || TIERS.slice(i).some((t) => (stars[t.size] ?? 0) > 0);
+}
+
+/** A game on a classic board, in one of the color sets. Ids 102-104 keep them apart from levels. */
 export function tierDef(t: Tier, paletteIdx: number): LevelDef {
   const p = PALETTES[paletteIdx % PALETTES.length];
   return {
