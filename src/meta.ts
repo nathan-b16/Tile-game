@@ -53,7 +53,15 @@ export type Meta = {
   tutorialDone: boolean;
   /** A (test) Premium purchase was made, so "Restore purchases" can bring it back. */
   purchasedPremium: boolean;
+  /**
+   * The last "What's new" window seen (CURRENT_NEWS). null = none yet: a save from before the
+   * window existed, so it shows once. Fresh installs start with CURRENT_NEWS and never see it.
+   */
+  newsSeen: string | null;
 };
+
+/** Change this (and the text in src/WhatsNew.tsx) to show players who update a new window once. */
+export const CURRENT_NEWS = '2026-12-new-boards';
 
 export const DEFAULT_META: Meta = {
   profile: { signedIn: false, provider: null, name: null, birthYear: null, renamedAt: null },
@@ -72,6 +80,7 @@ export const DEFAULT_META: Meta = {
   },
   tutorialDone: false,
   purchasedPremium: false,
+  newsSeen: null,
 };
 
 /** Merge a loaded (possibly older) meta with the defaults, field by field. */

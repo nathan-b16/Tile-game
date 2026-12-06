@@ -21,10 +21,17 @@ export const FREE_FOR_TEST = new Set<number>([]);   // add 8 Flower, then 5 Flas
 export const ENDLESS_UNLIMITED = false;              // true = no 3-runs-a-day limit
 ```
 
-- **Open them in order: Flower first, then Flash, then Echo.** They unlock in a chain (Flower after
-  a 4 by 4 win, Flash after a star in Flower, Echo after a star in Flash), so opening Flash without
-  Flower leaves it locked for everyone.
-- Example, step 1: `new Set<number>([8])`; step 2: `new Set<number>([8, 5])`; step 3: `new Set<number>([8, 5, 12])`.
+- **A game in the set is open at once**, without the unlock chain (changed 2026-12-06, when 4 by 4
+  became Coming soon and the chain's first step, a 4 by 4 win, could no longer be reached).
+- **Now:** `new Set<number>([12])`: Echo is open to everyone.
+
+**Classic 4 by 4** is held back too (decided 2026-12-06): `CLASSIC_COMING_SOON` in `src/levels.ts`.
+
+```ts
+export const CLASSIC_COMING_SOON = new Set<TierKey>([4]);   // launch: new Set<TierKey>([])
+```
+
+It shows as "4 by 4, Coming soon" in All games, and 3 by 3 is the biggest Classic board.
 
 **How to send each step, so Google Play sees it:** Google Play only sees versions you **upload**.
 An EAS Update (`eas update`) reaches testers' phones but Google never sees it. So for each step:

@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { COLORS } from '../game';
 import { CLASSIC, randomSchemeIndex, SCHEMES, SCHEMES3, SCHEMES6, schemeForDay, schemesFor, SUNSET } from '../palettes';
-import { GAME_GOAL, GROUPS, levelDef, LEVELS, PALETTES, tierDef, tierOf, TIERS, WARM_UP_GOAL } from '../levels';
+import { GAME_GOAL, GROUPS, levelDef, LEVELS, PALETTES, tierDef, tierOf, TIERS } from '../levels';
 
 // ---- Color distance (CIE Lab, "delta E"): about 20 is easy to tell apart, under 10 is hard ----
 const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -112,11 +112,11 @@ describe('where schemes are used', () => {
     expect(levelDef(LEVELS.find((l) => l.title === 'Flower')!, 1).palette).toEqual(SCHEMES6[1].colors);
   });
 
-  test('the Heart is gone, and every game collects 50 stars except the 2 by 2 warm-up', () => {
+  test('the Heart is gone, and every game collects 50 stars', () => {
     expect(LEVELS.map((l) => l.title)).not.toContain('Heart');
     expect(GROUPS.flatMap((g) => g.ids).every((id) => LEVELS.some((l) => l.id === id))).toBe(true);
     expect(GAME_GOAL).toBe(50);
-    expect(TIERS.map((t) => [t.size, t.goal])).toEqual([[2, WARM_UP_GOAL], [3, 50], [4, 50]]);
+    expect(TIERS.map((t) => [t.key, t.goal])).toEqual([[2, 50], [23, 50], [3, 50], [4, 50]]);
   });
 
   test('the Daily puzzle: a different scheme every day, the same for everyone', () => {

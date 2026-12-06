@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from '@jest/globals';
-import { DEFAULT_META } from '../meta';
-import { EMPTY_SAVE, normalizeSave, Save } from '../storage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CURRENT_NEWS, DEFAULT_META } from '../meta';
+import { EMPTY_SAVE, loadSave, normalizeSave, Save, writeSave } from '../storage';
 import { mergeSaves } from '../sync';
 
 // storage.ts uses AsyncStorage; tests use the library's in-memory stand-in (jest moves this above the imports).
@@ -11,11 +12,11 @@ const save = (over: Partial<Save> = {}): Save => ({ ...EMPTY_SAVE, ...over, meta
 
 describe('mergeSaves (cloud save)', () => {
   test('numbers keep the higher value', () => {
-    const local = save({ best: { 8: 3, 10: 1 }, tierStars: { 2: 9, 3: 40, 4: 2, 5: 0 }, starWallet: 50, crowns: 5, shields: 1 });
-    const cloud = save({ best: { 8: 1, 10: 2, 11: 3 }, tierStars: { 2: 4, 3: 30, 4: 9, 5: 0 }, starWallet: 80, crowns: 2, shields: 2 });
+    const local = save({ best: { 8: 3, 10: 1 }, tierStars: { 2: 9, 23: 0, 3: 40, 4: 2, 5: 0 }, starWallet: 50, crowns: 5, shields: 1 });
+    const cloud = save({ best: { 8: 1, 10: 2, 11: 3 }, tierStars: { 2: 4, 23: 3, 3: 30, 4: 9, 5: 0 }, starWallet: 80, crowns: 2, shields: 2 });
     const m = mergeSaves(local, cloud);
     expect(m.best).toEqual({ 8: 3, 10: 2, 11: 3 });
-    expect(m.tierStars).toEqual({ 2: 9, 3: 40, 4: 9, 5: 0 });
+    expect(m.tierStars).toEqual({ 2: 9, 23: 3, 3: 40, 4: 9, 5: 0 });
     expect([m.starWallet, m.crowns, m.shields]).toEqual([80, 5, 2]);
   });
 
@@ -87,14 +88,38 @@ describe('normalizeSave (old or partial saves)', () => {
     expect(s.meta.settings.notify).toEqual(DEFAULT_META.settings.notify);
   });
 
-  test('a save from before 2 by 2 gets an empty 2 by 2 and keeps its other boards', () => {
+  test('a save from before 2 by 2 and 2 by 3 gets empty ones and keeps its other boards', () => {
     const s = normalizeSave({ tierStars: { 3: 50, 4: 23, 5: 0 }, tierPalette: { 3: 3, 4: 2, 5: 0 } });
-    expect(s.tierStars).toEqual({ 2: 0, 3: 50, 4: 23, 5: 0 });
-    expect(s.tierPalette).toEqual({ 2: 0, 3: 3, 4: 2, 5: 0 });
+    expect(s.tierStars).toEqual({ 2: 0, 23: 0, 3: 50, 4: 23, 5: 0 });
+    expect(s.tierPalette).toEqual({ 2: 0, 23: 0, 3: 3, 4: 2, 5: 0 });
+  });
+
+  test("\"What's new\": a save from before it existed hasn't seen it", () => {
+    expect(normalizeSave({ starWallet: 3, meta: { tutorialDone: true } }).meta.newsSeen).toBeNull();
+    expect(normalizeSave({ meta: { newsSeen: CURRENT_NEWS } }).meta.newsSeen).toBe(CURRENT_NEWS);
   });
 
   test('garbage becomes an empty save', () => {
     expect(normalizeSave(null)).toEqual(EMPTY_SAVE);
     expect(normalizeSave('nope')).toEqual(EMPTY_SAVE);
+  });
+});
+
+describe('loadSave and "What\'s new"', () => {
+  test('a fresh install counts it as seen (only players who update get the window)', async () => {
+    await AsyncStorage.clear();
+    expect((await loadSave()).meta.newsSeen).toBe(CURRENT_NEWS);
+  });
+
+  test('a phone with an older save gets the window once', async () => {
+    await AsyncStorage.clear();
+    // What an app from before this update saved: no newsSeen at all.
+    const { newsSeen: _drop, ...oldMeta } = { ...DEFAULT_META, tutorialDone: true };
+    await AsyncStorage.setItem('twirly-tiles:save:v1', JSON.stringify({ ...EMPTY_SAVE, meta: oldMeta }));
+    const before = await loadSave();
+    expect(before.meta.newsSeen).toBeNull();
+    // Closing the window saves it as seen; the next start doesn't show it again.
+    await writeSave({ ...before, meta: { ...before.meta, newsSeen: CURRENT_NEWS } });
+    expect((await loadSave()).meta.newsSeen).toBe(CURRENT_NEWS);
   });
 });

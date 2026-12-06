@@ -2,8 +2,8 @@
 // survive closing the app.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { RunRecord } from './game';
-import type { EndlessMode, TierSize } from './levels';
-import { DEFAULT_META, mergeMeta, Meta } from './meta';
+import type { EndlessMode, TierKey } from './levels';
+import { CURRENT_NEWS, DEFAULT_META, mergeMeta, Meta } from './meta';
 import { DEFAULT_EQUIPPED, DEFAULT_OWNED, Equipped, Owned } from './skins';
 
 const KEY = 'twirly-tiles:save:v1';
@@ -12,8 +12,8 @@ export type Save = {
   /** Best stars per Shapes/Twists level id. */
   best: Record<number, number>;
   /** Classic boards: stars earned so far (progress, never goes down) and next color set. */
-  tierStars: Record<TierSize, number>;
-  tierPalette: Record<TierSize, number>;
+  tierStars: Record<TierKey, number>;
+  tierPalette: Record<TierKey, number>;
   /**
    * Shapes/Twists: the color set (index into its list) of each level's next round, by level id. It
    * only moves on when a round is finished, so leaving and reopening keeps the same colors.
@@ -38,8 +38,8 @@ export type Save = {
 
 export const EMPTY_SAVE: Save = {
   best: {},
-  tierStars: { 2: 0, 3: 0, 4: 0, 5: 0 },
-  tierPalette: { 2: 0, 3: 0, 4: 0, 5: 0 },
+  tierStars: { 2: 0, 23: 0, 3: 0, 4: 0, 5: 0 },
+  tierPalette: { 2: 0, 23: 0, 3: 0, 4: 0, 5: 0 },
   levelScheme: {},
   survivalBest: { grow: { rounds: 0, ms: 0 }, classic: { rounds: 0, ms: 0 }, league: { rounds: 0, ms: 0 }, cup: { rounds: 0, ms: 0 }, cupFinal: { rounds: 0, ms: 0 } },
   starWallet: 0,
@@ -62,7 +62,8 @@ export function localDay(d = new Date()) {
 export async function loadSave(): Promise<Save> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    if (!raw) return EMPTY_SAVE;
+    // A fresh install: nothing new to tell, so the current "What's new" counts as seen.
+    if (!raw) return { ...EMPTY_SAVE, meta: { ...EMPTY_SAVE.meta, newsSeen: CURRENT_NEWS } };
     return normalizeSave(JSON.parse(raw));
   } catch {
     return EMPTY_SAVE;
@@ -75,7 +76,7 @@ export function normalizeSave(raw: unknown): Save {
   return {
     ...EMPTY_SAVE,
     ...data,
-    // Saves from before 2 by 2 have no size 2 entry.
+    // Saves from before 2 by 2 and 2 by 3 have no entries for them.
     tierStars: { ...EMPTY_SAVE.tierStars, ...data.tierStars },
     tierPalette: { ...EMPTY_SAVE.tierPalette, ...data.tierPalette },
     owned: { ...EMPTY_SAVE.owned, ...data.owned },

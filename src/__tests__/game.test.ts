@@ -15,7 +15,7 @@ import {
   spotStars,
   tileCount,
 } from '../game';
-import { LEVELS, survivalDef, tierDef, tierOf, tierOpen, TIERS, WARM_UP_GOAL } from '../levels';
+import { CLASSIC_COMING_SOON, LEVELS, survivalDef, tierDef, tierOf, tierOpen, TIERS } from '../levels';
 
 const byId = (id: number) => LEVELS.find((l) => l.id === id)!;
 const ALL_DEFS: LevelDef[] = [...LEVELS, ...TIERS.map((t) => tierDef(t, 0)), ...TIERS.map((t) => tierDef(t, 1)), survivalDef(1), survivalDef(12), survivalDef(1, 'classic')];
@@ -152,11 +152,14 @@ describe('scoring', () => {
 });
 
 describe('Classic boards', () => {
-  test('2 by 2 comes first, then 3 by 3 and 4 by 4', () => {
-    expect(TIERS.map((t) => t.title)).toEqual(['2 by 2', '3 by 3', '4 by 4']);
-    const def = tierDef(tierOf(2), 0);
-    expect(def.rows).toEqual([2, 2]);
-    expect(def.id).toBe(102);
+  test('2 by 2, then 2 by 3, then 3 by 3 and 4 by 4', () => {
+    expect(TIERS.map((t) => t.title)).toEqual(['2 by 2', '2 by 3', '3 by 3', '4 by 4']);
+    expect(tierDef(tierOf(2), 0).rows).toEqual([2, 2]);
+    expect(tierDef(tierOf(2), 0).id).toBe(102);
+    // 2 by 3: two across, three down.
+    expect(tierDef(tierOf(23), 0).rows).toEqual([2, 2, 2]);
+    expect(tierDef(tierOf(23), 0).id).toBe(123);
+    expect(tierDef(tierOf(4), 0).rows).toEqual([4, 4, 4, 4]);
   });
 
   test('2 by 2 scoring: one wrong tile of four is still a star', () => {
@@ -167,21 +170,28 @@ describe('Classic boards', () => {
     expect(scoreStars(def, 4, 11, 0)).toBe(2);
   });
 
-  test('a new player starts on 2 by 2; its stars open 3 by 3, then 3 by 3 opens 4 by 4', () => {
-    const none = { 2: 0, 3: 0, 4: 0, 5: 0 };
+  test('a new player starts on 2 by 2; 50 stars open 2 by 3, then 50 there open 3 by 3', () => {
+    const none = { 2: 0, 23: 0, 3: 0, 4: 0, 5: 0 };
+    expect(TIERS.every((t) => t.goal === 50)).toBe(true);
     expect(tierOpen(2, none)).toBe(true);
-    expect(tierOpen(3, none)).toBe(false);
-    expect(tierOpen(3, { ...none, 2: WARM_UP_GOAL - 1 })).toBe(false);
-    expect(tierOpen(3, { ...none, 2: WARM_UP_GOAL })).toBe(true);
-    expect(tierOpen(4, { ...none, 2: WARM_UP_GOAL, 3: 49 })).toBe(false);
-    expect(tierOpen(4, { ...none, 2: WARM_UP_GOAL, 3: 50 })).toBe(true);
+    expect(tierOpen(23, none)).toBe(false);
+    expect(tierOpen(23, { ...none, 2: 49 })).toBe(false);
+    expect(tierOpen(23, { ...none, 2: 50 })).toBe(true);
+    expect(tierOpen(3, { ...none, 2: 50, 23: 49 })).toBe(false);
+    expect(tierOpen(3, { ...none, 2: 50, 23: 50 })).toBe(true);
   });
 
-  test('saves from before 2 by 2 keep the boards they had open', () => {
-    // An older save has no size 2 entry at all.
+  test('4 by 4 is Coming soon for the closed test: never open', () => {
+    expect(CLASSIC_COMING_SOON.has(4)).toBe(true);
+    expect(tierOpen(4, { 2: 50, 23: 50, 3: 50, 4: 0, 5: 0 })).toBe(false);
+    expect(tierOpen(4, { 3: 50, 4: 30, 5: 0 })).toBe(false);
+  });
+
+  test('saves from before 2 by 2 and 2 by 3 keep 3 by 3 open, and get 2 by 3 too', () => {
+    // An older save has no 2 or 23 entry at all.
     expect(tierOpen(3, { 3: 12, 4: 0, 5: 0 })).toBe(true);
+    expect(tierOpen(23, { 3: 12, 4: 0, 5: 0 })).toBe(true);
     expect(tierOpen(3, { 3: 50, 4: 7, 5: 0 })).toBe(true);
-    expect(tierOpen(4, { 3: 50, 4: 7, 5: 0 })).toBe(true);
   });
 });
 

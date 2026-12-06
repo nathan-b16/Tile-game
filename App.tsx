@@ -29,7 +29,7 @@ import { setMusic, Track } from './src/music';
 import { resultSounds } from './src/reveal';
 import { League } from './src/League';
 import { leagueAbandon, LeagueResult, leagueResults, leagueRound, leagueStart, leagueSubmit, LeagueSubmit, markResultsSeen, useLeague } from './src/leagueClient';
-import { DEFAULT_META, HistoryEntry, LEAGUE_RUNS_PER_DAY, Meta } from './src/meta';
+import { CURRENT_NEWS, DEFAULT_META, HistoryEntry, LEAGUE_RUNS_PER_DAY, Meta } from './src/meta';
 import { Paywall, PREMIUM_SHOWN } from './src/Paywall';
 import { Profile } from './src/Profile';
 import { Settings } from './src/Settings';
@@ -38,19 +38,20 @@ import { Tab, TabBar } from './src/TabBar';
 import { Tutorial } from './src/Tutorial';
 import { WeeklyResults, WeekResult } from './src/WeeklyResults';
 import { Workshop } from './src/Workshop';
+import { WhatsNew } from './src/WhatsNew';
 import { fitBoard, MAX_WIDTH, useFit } from './src/layout';
-import { COMING_SOON, ENDLESS, ENDLESS_UNLIMITED, EndlessMode, FREE_FOR_TEST, GAME_GOAL, LEAGUE_NEEDS_PREMIUM, levelDef, NEXT_ROUND_STARS, LEVELS, nextOpenLevel, PALETTES, prevOpenLevel, survivalDef, tierDef, tierOf, tierOpen, TIERS, TierSize } from './src/levels';
+import { COMING_SOON, ENDLESS, ENDLESS_UNLIMITED, EndlessMode, FREE_FOR_TEST, GAME_GOAL, LEAGUE_NEEDS_PREMIUM, levelDef, NEXT_ROUND_STARS, LEVELS, nextOpenLevel, PALETTES, prevOpenLevel, survivalDef, tierDef, tierOf, tierOpen, TIERS, TierKey } from './src/levels';
 import { randomSchemeIndex, schemesFor } from './src/palettes';
 import { LOOK, PAINT, WOOD } from './src/theme';
 import { BackIcon, Block, BulbIcon, Groove, Stars, Tray, type, WoodGrain } from './src/ui';
 
 /** 'home' = the tab screens (Play, League, Workshop, Me); 'settings' sits on top of Me. */
 type Phase = 'home' | 'memorize' | 'play' | 'result' | 'settings';
-type Size = TierSize;
+type Size = TierKey;
 type Run =
   | { kind: 'level'; idx: number }
   | { kind: 'survival'; mode: EndlessMode; round: number }
-  | { kind: 'tier'; size: Size }
+  | { kind: 'tier'; key: Size }
   | { kind: 'daily'; day: string };
 
 const TWIST = { mirror: 'flipped left to right', turn: 'turned a quarter to the right' } as const;
@@ -129,7 +130,7 @@ function Game() {
   const [tierPalette, setTierPalette] = useState<Record<Size, number>>(EMPTY_SAVE.tierPalette);
   /** Shapes/Twists: each level's color set for its next round (moves on only after a finished round). */
   const [levelScheme, setLevelScheme] = useState<Record<number, number>>({});
-  /** Set after a classic game: the board size it opened, if any. */
+  /** Set after a classic game: the board it opened, if any. */
   const [justOpened, setJustOpened] = useState<Size | null>(null);
   /** Set after a Shapes/Twists round: the level (index) it opened, if any. */
   const [justOpenedLevel, setJustOpenedLevel] = useState<number | null>(null);
@@ -169,6 +170,8 @@ function Game() {
   if (!builtTabs.includes(tab)) setBuiltTabs([...builtTabs, tab]); // shown = built, however it got there
   const showTab = setTab;
   const [paywallOpen, setPaywallOpen] = useState(false);
+  /** "What's new" opened by hand (Settings → Help); it also opens by itself once after an update. */
+  const [newsOpen, setNewsOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   /** True once the saved progress has been read (nothing is saved before that). */
   const [loaded, setLoaded] = useState(false);
@@ -473,18 +476,20 @@ function Game() {
   const onRevealEnd = useCallback(() => handlers.current.playAfterWave(), []);
 
   // ---- Actions ----
-  /** Classic boards open by collecting stars on the size before (src/levels.ts, tierOpen). */
-  const tierUnlocked = (size: Size) => unlockAll || tierOpen(size, tierStars);
+  /** Classic boards open by collecting stars on the board before (src/levels.ts, tierOpen). */
+  const tierUnlocked = (key: Size) => unlockAll || tierOpen(key, tierStars);
   /** The biggest Classic board open (the home screen's main game). */
-  const openTier = [...TIERS].reverse().find((t) => tierUnlocked(t.size)) ?? TIERS[0];
+  const openTier = [...TIERS].reverse().find((t) => tierUnlocked(t.key)) ?? TIERS[0];
   /**
    * Shapes/Twists need Premium; then the first opens after a 4 by 4 win, the rest after the previous
    * playable level. Coming soon games (src/levels.ts) never open.
    */
   const isUnlocked = (i: number) => {
     if (COMING_SOON.has(LEVELS[i].id)) return false;
+    // Opened for the closed test: open at once, no chain (src/levels.ts).
+    if (FREE_FOR_TEST.has(LEVELS[i].id)) return true;
     const prev = prevOpenLevel(i);
-    return unlockAll || ((premium || FREE_FOR_TEST.has(LEVELS[i].id)) && (prev < 0 ? tierStars[4] >= 1 : (best[LEVELS[prev].id] ?? 0) >= 1));
+    return unlockAll || (premium && (prev < 0 ? tierStars[4] >= 1 : (best[LEVELS[prev].id] ?? 0) >= 1));
   };
 
   function startRound(d: LevelDef, r: Run, prepared?: Round, startTurns?: number[]) {
@@ -705,12 +710,13 @@ function Game() {
     setPremium(e.premium);
     setClueDay(e.clueDay);
     setEndlessDay(e.endlessDay);
-    setMeta((m) => (keepTutorial ? { ...e.meta, settings: m.settings, tutorialDone: true } : e.meta));
+    // Like a fresh install, so no "What's new" afterwards either.
+    setMeta((m) => (keepTutorial ? { ...e.meta, settings: m.settings, tutorialDone: true, newsSeen: CURRENT_NEWS } : { ...e.meta, newsSeen: CURRENT_NEWS }));
     setUnlockAll(false);
     setTab('play');
     setPhase('home');
   }
-  const startTier = (size: Size) => startRound(tierDef(tierOf(size), colorsRef.current.tierPalette[size]), { kind: 'tier', size });
+  const startTier = (key: Size) => startRound(tierDef(tierOf(key), colorsRef.current.tierPalette[key]), { kind: 'tier', key });
 
   /** Daily puzzle: the server hands out today's board (and starts its clock). */
   async function startDaily() {
@@ -817,20 +823,20 @@ function Game() {
         .catch((e) => setDailyError((e as Error).message));
     } else if (run.kind === 'tier') {
       const s = scoreStars(round.def, correct, time, cluesUsedGame);
-      const tier = tierOf(run.size);
-      const before = tierStars[run.size];
+      const tier = tierOf(run.key);
+      const before = tierStars[run.key];
       // Classic boards are collections too: stars count up to the goal, then it's for fun.
       const add = Math.max(0, Math.min(s, tier.goal - before));
       const after = before + add;
       setStars(s);
       setGained(add);
-      setTierStars((t) => ({ ...t, [run.size]: after }));
+      setTierStars((t) => ({ ...t, [run.key]: after }));
       setStarWallet((w) => w + add);
-      // A good round moves on to the next color set for this board; otherwise the same colors again.
-      if (s >= NEXT_ROUND_STARS) setTierPalette((p) => ({ ...p, [run.size]: (p[run.size] + 1) % PALETTES.length }));
+      // A good round moves on to a random other color set for this board; otherwise the same colors again.
+      if (s >= NEXT_ROUND_STARS) setTierPalette((p) => ({ ...p, [run.key]: randomSchemeIndex(p[run.key], Math.random, PALETTES.length) }));
       const next = TIERS[TIERS.indexOf(tier) + 1];
-      // (Not when it was open already: a save from before 2 by 2 keeps 3 by 3 open.)
-      setJustOpened(next && before < tier.goal && after >= tier.goal && !tierUnlocked(next.size) ? next.size : null);
+      // Only when this round opened it (not already open from an older save, not Coming soon).
+      setJustOpened(next && !tierUnlocked(next.key) && tierOpen(next.key, { ...tierStars, [run.key]: after }) ? next.key : null);
     } else {
       // Endless: a round's rebuild time is added only when the round is cleared.
       const roundMs = Date.now() - playStart;
@@ -1042,11 +1048,12 @@ function Game() {
                 } catch (e) {
                   setNotice({ title: 'Account not deleted', line: String((e as Error).message ?? e) });
                 }
-              } else setMeta((m) => ({ ...DEFAULT_META, settings: m.settings, tutorialDone: true, purchasedPremium: m.purchasedPremium }));
+              } else setMeta((m) => ({ ...DEFAULT_META, settings: m.settings, tutorialDone: true, purchasedPremium: m.purchasedPremium, newsSeen: CURRENT_NEWS }));
             }}
             onOpenPaywall={() => setPaywallOpen(true)}
             onRestore={restorePurchases}
             onReplayTutorial={() => setMeta((m) => ({ ...m, tutorialDone: false }))}
+            onShowNews={() => setNewsOpen(true)}
             onShowRules={() => {
               setTab('league');
               setPhase('home');
@@ -1108,7 +1115,7 @@ function Game() {
                   {run.kind === 'survival'
                     ? `Round ${run.round}, total ${formatTime(runMs)}`
                     : run.kind === 'tier'
-                      ? `${def.tag}, ${Math.min(tierStars[run.size], tierOf(run.size).goal)} of ${tierOf(run.size).goal} stars`
+                      ? `${def.tag}, ${Math.min(tierStars[run.key], tierOf(run.key).goal)} of ${tierOf(run.key).goal} stars`
                       : run.kind === 'daily'
                         ? `${def.tag}, one try today`
                         : `${def.scheme ? `${def.scheme} colors, ` : ''}${Math.min(best[def.id] ?? 0, GAME_GOAL)} of ${GAME_GOAL} stars`}
@@ -1223,15 +1230,15 @@ function Game() {
                   <DailyResultView outcome={dailyOutcome} error={dailyError} stars={stars} correct={correctCount} total={total} />
                 ) : run.kind === 'tier' ? (
                   <TierResult
-                    size={run.size}
+                    tierKey={run.key}
                     stars={stars}
                     correct={correctCount}
                     total={total}
                     seconds={playTime}
                     hintsUsed={hintsUsed}
-                    collected={tierStars[run.size]}
+                    collected={tierStars[run.key]}
                     gained={gained}
-                    nextColors={PALETTES[tierPalette[run.size]].name}
+                    nextColors={PALETTES[tierPalette[run.key]].name}
                     retry={!movedOn}
                     opened={justOpened}
                     parSeconds={def.parSeconds}
@@ -1339,15 +1346,15 @@ function Game() {
                     <Block paint="wood" label={run.kind === 'survival' && run.mode === 'league' ? 'Board' : 'Home'} onPress={goHome} />
                   )}
                   {run.kind === 'daily' ? (
-                    <Block paint="red" label={`Play ${openTier.title}`} onPress={() => startTier(openTier.size)} style={{ flex: 1 }} />
+                    <Block paint="red" label={`Play ${openTier.title}`} onPress={() => startTier(openTier.key)} style={{ flex: 1 }} />
                   ) : run.kind === 'tier' ? (
                     justOpened ? (
                       <>
-                        <Block paint="wood" label={roundLabel} onPress={() => startTier(run.size)} style={{ flex: 1 }} />
+                        <Block paint="wood" label={roundLabel} onPress={() => startTier(run.key)} style={{ flex: 1 }} />
                         <Block paint="red" label={`Play ${tierOf(justOpened).title}`} onPress={() => startTier(justOpened)} style={{ flex: 1 }} />
                       </>
                     ) : (
-                      <Block paint="red" label={roundLabel} onPress={() => startTier(run.size)} style={{ flex: 1 }} />
+                      <Block paint="red" label={roundLabel} onPress={() => startTier(run.key)} style={{ flex: 1 }} />
                     )
                   ) : run.kind === 'level' && def.kind === 'echo' && echoOutcome === 'next' ? (
                     <Block paint="red" label="Next step" onPress={() => startEcho(run.idx, echoStep + 1, round)} style={{ flex: 1 }} />
@@ -1490,6 +1497,15 @@ function Game() {
           </View>
         )}
       </Sheet>
+      {/* Once for players who had the app before this update (meta.ts, CURRENT_NEWS); on the home
+          screen, after the tutorial and any other message. */}
+      <WhatsNew
+        visible={newsOpen || (meta.tutorialDone && meta.newsSeen !== CURRENT_NEWS && phase === 'home' && !notice && resultsQueue.length === 0)}
+        onClose={() => {
+          setNewsOpen(false);
+          setMeta((m) => ({ ...m, newsSeen: CURRENT_NEWS }));
+        }}
+      />
       <Tutorial
         visible={!meta.tutorialDone}
         onDone={() => {
@@ -1505,7 +1521,7 @@ function Game() {
 
 /** Result for a classic board: stars this game, progress toward the goal, what opened, next colors. */
 function TierResult(p: {
-  size: Size;
+  tierKey: Size;
   stars: number;
   correct: number;
   total: number;
@@ -1518,7 +1534,7 @@ function TierResult(p: {
   parSeconds: number;
   retry: boolean;
 }) {
-  const tier = tierOf(p.size);
+  const tier = tierOf(p.tierKey);
   return (
     <>
       <Stars count={p.stars} size={40} />

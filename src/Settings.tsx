@@ -52,6 +52,8 @@ type Props = {
   onOpenPaywall: () => void;
   onRestore: () => Promise<boolean>;
   onReplayTutorial: () => void;
+  /** Opens the latest "What's new" window again. */
+  onShowNews: () => void;
   onShowRules: () => void;
   /** The testing switches: only in development and preview builds (src/testing.ts). */
   testing?: {
@@ -146,6 +148,7 @@ export function Settings(p: Props) {
 
         <Group title="Help">
           <Row label="How to play" onPress={p.onReplayTutorial} line="Replay the short tutorial." />
+          <Row label="What's new" onPress={p.onShowNews} line="The latest changes to the game." />
           <Row label="How the League works" onPress={p.onShowRules} />
           <Row label="Send feedback" onPress={() => openLink(feedbackMail())} line="Tell us what to fix or what you'd like next." />
           <Row label="Contact support" onPress={() => openLink(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Twirly Tiles support')}`)} line={SUPPORT_EMAIL} />

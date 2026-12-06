@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { checkBoard, createRound, tileCount } from '../game';
-import { dailyDef, msUntilNextDaily, utcDayString } from '../daily';
+import { dailyDef, msUntilNextDaily, SMALL_DAILY_FROM, utcDayString } from '../daily';
+import { SCHEMES } from '../palettes';
 
 describe('Daily puzzle', () => {
   test('changes at 00:00 UTC', () => {
@@ -8,7 +9,30 @@ describe('Daily puzzle', () => {
     expect(utcDayString(Date.UTC(2026, 10, 30, 0, 0, 0))).toBe('2026-11-30');
   });
 
-  test('one Classic board per weekday', () => {
+  test('from SMALL_DAILY_FROM: a 2 by 2 or 3 by 3 in a random color set, the same for everyone', () => {
+    const start = Date.parse(`${SMALL_DAILY_FROM}T00:00:00Z`);
+    const days = Array.from({ length: 60 }, (_, i) => utcDayString(start + i * 86400000));
+    const defs = days.map(dailyDef);
+    for (const d of defs) {
+      expect([2, 3]).toContain(d.rows.length);
+      expect(d.rows.every((n) => n === d.rows.length)).toBe(true);
+      expect(d.hints).toBe(0);
+      expect(d.seconds).toBe(d.rows.length === 2 ? 8 : 12);
+    }
+    // Both sizes come up, colors aren't in a fixed order, and a day never changes.
+    expect(new Set(defs.map((d) => d.rows.length)).size).toBe(2);
+    expect(new Set(defs.map((d) => d.palette.join())).size).toBeGreaterThan(6);
+    const inOrder = defs.slice(1).every((d, i) => SCHEMES.findIndex((s) => s.colors === d.palette) === (SCHEMES.findIndex((s) => s.colors === defs[i].palette) + 1) % SCHEMES.length);
+    expect(inOrder).toBe(false);
+    expect(dailyDef(days[5])).toEqual(dailyDef(days[5]));
+  });
+
+  test('days before SMALL_DAILY_FROM keep their old boards (the server re-checks past days)', () => {
+    expect(dailyDef('2026-12-07').rows.length).toBe(3); // a Monday: 3 by 3, old rules
+    expect(dailyDef('2026-12-05').rows.length).toBe(5); // a Saturday: 5 by 5, old rules
+  });
+
+  test('one Classic board per weekday (before SMALL_DAILY_FROM)', () => {
     // 2026-11-29 is a Sunday.
     const week = Array.from({ length: 7 }, (_, i) => dailyDef(utcDayString(Date.UTC(2026, 10, 29 + i))));
     expect(week.map((d) => d.rows.length)).toEqual([3, 3, 4, 3, 4, 4, 5]);

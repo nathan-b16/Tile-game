@@ -2,12 +2,26 @@
 // Daily puzzle: one Classic board per UTC day, the same for everyone.
 // Pure logic with no app imports, so the server (supabase/functions/_shared) uses the same file.
 // Run `npm run sync-shared` after changing it. See docs/roadmap-features-and-engineering.md (A1).
-import type { LevelDef } from './game.ts';
-import { schemeForDay } from './palettes.ts';
+import { hashString, type LevelDef } from './game.ts';
+import { schemeForDay, SCHEMES } from './palettes.ts';
 
 /**
- * Sunday = 0 … Saturday = 6. Classic boards only (decided 2026-11-29). The size and time follow
- * the weekday; the colors are the day's scheme from palettes.ts, a different one every day.
+ * From this UTC day on, the Daily puzzle is a 2 by 2 or a 3 by 3 in a random color set (decided
+ * 2026-12-06), both picked from the day, so everyone gets the same. Days before it keep the old
+ * weekday boards: the server rebuilds a day's board to check answers, so a day must never change.
+ */
+export const SMALL_DAILY_FROM = '2026-12-08';
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** The two boards of the small Daily: [side, seconds to look, seconds for three stars]. */
+const SMALL: [size: 2 | 3, seconds: number, par: number][] = [
+  [2, 8, 10],
+  [3, 12, 25],
+];
+
+/**
+ * Before SMALL_DAILY_FROM. Sunday = 0 … Saturday = 6. Classic boards only (decided 2026-11-29).
+ * The size and time follow the weekday; the colors are the day's scheme from palettes.ts.
  */
 const WEEK: { size: 3 | 4 | 5; seconds: number; name: string }[] = [
   { size: 3, seconds: 15, name: 'Sunday warm-up' },
@@ -30,7 +44,26 @@ export function utcDayString(now = Date.now()) {
 
 /** The board for a day. id 200 keeps Daily scores apart from levels and Classic boards. */
 export function dailyDef(day: string): LevelDef & { dayName: string } {
-  const w = WEEK[new Date(`${day}T00:00:00Z`).getUTCDay()];
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  if (day >= SMALL_DAILY_FROM) {
+    const [size, seconds, parSeconds] = SMALL[hashString(`daily-size:${day}`) % SMALL.length];
+    const scheme = SCHEMES[hashString(`daily-colors:${day}`) % SCHEMES.length];
+    return {
+      id: 200,
+      title: 'Daily puzzle',
+      tag: `${size} by ${size}, ${scheme.name} colors`,
+      dayName: DAY_NAMES[weekday],
+      shape: 'square',
+      rows: Array(size).fill(size),
+      palette: scheme.colors,
+      seconds,
+      reveal: 'all',
+      pattern: 'random',
+      hints: 0, // no clues in the scored try
+      parSeconds,
+    };
+  }
+  const w = WEEK[weekday];
   const scheme = schemeForDay(day);
   return {
     id: 200,
