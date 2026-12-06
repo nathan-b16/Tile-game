@@ -33,6 +33,12 @@ export const CLASSIC_HIDDEN = new Set<TierKey>([4]);   // launch: new Set<TierKe
 
 It is hidden (never on the home screen; in All games a plain "Coming soon" row with no name or picture sits below 3 by 3), and 3 by 3 is the biggest Classic board. Stars players already have on it are kept.
 
+**Survival and Classic Survival** are locked too (decided 2026-12-06): `ENDLESS_LOCKED` in `src/levels.ts`. They show in All games with their name, a lock and "Coming soon", and can't be played; records already set are kept. League Runs aren't affected.
+
+```ts
+export const ENDLESS_LOCKED = true;   // open them: false
+```
+
 **How to send each step, so Google Play sees it:** Google Play only sees versions you **upload**.
 An EAS Update (`eas update`) reaches testers' phones but Google never sees it. So for each step:
 
@@ -183,6 +189,7 @@ For launch:
 | What | Where | Closed test | Launch |
 |---|---|---|---|
 | Free games during the test | `FREE_FOR_TEST`, `src/levels.ts` | empty, then 8 → 5 → 12 | your call |
+| Survival and Classic Survival locked | `ENDLESS_LOCKED`, `src/levels.ts` | `true` | `false` |
 | Endless without the daily limit | `ENDLESS_UNLIMITED`, `src/levels.ts` | `false`, later `true` | your call |
 | Held-back games | `COMING_SOON`, `src/levels.ts` | 6 ids | empty (or fewer) |
 | Premium page and buttons | `PREMIUM_SHOWN`, `src/Paywall.tsx` | `false` | `true` |

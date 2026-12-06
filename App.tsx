@@ -41,7 +41,7 @@ import { WeeklyResults, WeekResult } from './src/WeeklyResults';
 import { Workshop } from './src/Workshop';
 import { WhatsNew } from './src/WhatsNew';
 import { fitBoard, MAX_WIDTH, useFit } from './src/layout';
-import { COMING_SOON, ENDLESS, ENDLESS_UNLIMITED, EndlessMode, FREE_FOR_TEST, GAME_GOAL, LEAGUE_NEEDS_PREMIUM, levelDef, NEXT_ROUND_STARS, LEVELS, nextOpenLevel, PALETTES, prevOpenLevel, survivalDef, tierDef, tierOf, tierOpen, TIERS, TierKey } from './src/levels';
+import { COMING_SOON, ENDLESS, ENDLESS_LOCKED, ENDLESS_UNLIMITED, EndlessMode, FREE_FOR_TEST, GAME_GOAL, LEAGUE_NEEDS_PREMIUM, levelDef, NEXT_ROUND_STARS, LEVELS, nextOpenLevel, PALETTES, prevOpenLevel, survivalDef, tierDef, tierOf, tierOpen, TIERS, TierKey } from './src/levels';
 import { randomSchemeIndex, schemesFor } from './src/palettes';
 import { LOOK, PAINT, WOOD } from './src/theme';
 import { BackIcon, Block, BulbIcon, Groove, Stars, Tray, type, WoodGrain } from './src/ui';
@@ -563,6 +563,7 @@ function Game() {
       // Free players get a few new Endless runs a day (League Runs have their own 3 a day);
       // carrying on with the next round is always allowed.
       const limited = mode === 'grow' || mode === 'classic';
+      if (limited && ENDLESS_LOCKED) return; // locked for the closed test (src/levels.ts)
       if (limited && endlessRunsLeft <= 0) return;
       if (!premium && limited) setEndlessDay((e) => ({ day: today, runs: (e.day === today ? e.runs : 0) + 1 }));
       setRunMs(0);

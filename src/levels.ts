@@ -159,6 +159,13 @@ export const COMING_SOON = new Set<number>([14, 10, 4, 6, 7, 13]);
  */
 export const FREE_FOR_TEST = new Set<number>([12]);
 
+/**
+ * Survival and Classic Survival locked for the closed test (decided 2026-12-06): they show in All
+ * games with a lock and "Coming soon", and can't be played. Records already set are kept. League
+ * Runs are separate and stay open. Set to false to open them again (docs/launch-day-preparation.md).
+ */
+export const ENDLESS_LOCKED = true;
+
 /** Endless without the 3-runs-a-day limit for everyone during the test (Premium always has it). */
 export const ENDLESS_UNLIMITED = false;
 
