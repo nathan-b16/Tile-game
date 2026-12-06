@@ -2,7 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 import { isTooOld } from '../updateGate';
 
 describe('update required', () => {
-  test('a build below the minimum is too old; one that can't be read never blocks', () => {
+  test('a build below the minimum is too old; one that cannot be read never blocks', () => {
     expect(isTooOld('5', 6)).toBe(true);
     expect(isTooOld('6', 6)).toBe(false);
     expect(isTooOld('12', 6)).toBe(false);
