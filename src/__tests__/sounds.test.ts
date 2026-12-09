@@ -1,8 +1,8 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
-import { CHECK_MS, resultSounds, revealDelay, revealEndMs, revealStep, rightNote, waveSounds } from '../reveal';
-import { SOUND_NAMES } from '../soundNames';
+import { CHECK_MS, climbNotes, MAX_LIFT, resultSounds, revealDelay, revealEndMs, revealStep, rightNote, waveLift, waveSounds } from '../reveal';
+import { NOTE_COUNT, SOUND_NAMES, TURN_VARIANTS } from '../soundNames';
 
 const DIR = path.join(__dirname, '..', '..', 'assets', 'sounds');
 
@@ -38,6 +38,27 @@ describe('sound files', () => {
     expect(peak).toBeGreaterThanOrEqual(0.3); // and it isn't (nearly) silent
     expect(Math.sqrt(sum / samples)).toBeGreaterThan(0.02);
     expect(Math.abs(b.readInt16LE(b.length - 2))).toBeLessThan(40); // ends at silence, so no click
+  });
+
+  // Phones already start a sound a little late, so the quick sounds may not add any delay of their
+  // own: they reach half their loudness within 5 ms. (The tile turns once had a 70 ms swish before
+  // their "tok", and it was heard after the tile had stopped.)
+  const QUICK = SOUND_NAMES.filter((n) => /^(turn\d|right\d+|tap|check|tick|wrong|heartbeat)$/.test(n));
+  test.each(QUICK.map((n) => [n] as const))('%s starts at once (half its peak within 5 ms)', (name) => {
+    const b = fs.readFileSync(path.join(DIR, `${name}.wav`));
+    const n = (b.length - 44) / 2;
+    let peak = 0;
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(b.readInt16LE(44 + i * 2)));
+    let first = n;
+    for (let i = 0; i < n; i++) if (Math.abs(b.readInt16LE(44 + i * 2)) >= peak / 2) { first = i; break; }
+    expect((first / 44100) * 1000).toBeLessThanOrEqual(5);
+  });
+
+  test('six tile-turn variants and fourteen notes, all different from each other', () => {
+    expect(SOUND_NAMES.filter((n) => /^turn\d$/.test(n))).toHaveLength(TURN_VARIANTS);
+    expect(SOUND_NAMES.filter((n) => /^right\d+$/.test(n))).toHaveLength(NOTE_COUNT);
+    const bodies = SOUND_NAMES.filter((n) => /^turn\d$/.test(n)).map((n) => fs.readFileSync(path.join(DIR, `${n}.wav`)).toString('base64'));
+    expect(new Set(bodies).size).toBe(TURN_VARIANTS);
   });
 
   test('the whole set is small (under 2 MB)', () => {
@@ -114,6 +135,39 @@ describe('check wave timing', () => {
     const w = waveSounds([true, true, false, true], [0, 2]);
     expect(w.map((x) => x.tile)).toEqual([0, 2]);
     expect(w.map((x) => x.name)).toEqual(['right4', 'wrong']); // a lone right tile gets a middle note
+  });
+});
+
+describe('the climb', () => {
+  test('good rounds in a row start the wave higher, one note each, up to the top', () => {
+    expect([0, 1, 2, 3, 4, 5, 9].map(waveLift)).toEqual([0, 1, 2, 3, 4, 4, 4]);
+    expect(waveLift(-2)).toBe(0);
+    expect(MAX_LIFT + 10).toBe(NOTE_COUNT); // the highest wave still fits the 14 notes
+  });
+
+  test('a lifted wave climbs ten notes from higher up, and every note exists', () => {
+    const all = [...Array(9).keys()];
+    for (let lift = 0; lift <= 6; lift++) {
+      const notes = waveSounds(Array(9).fill(true), all, lift).map((w) => Number(w.name.replace('right', '')));
+      const up = Math.min(lift, MAX_LIFT);
+      expect(notes[0]).toBe(up);
+      expect(notes[8]).toBe(9 + up);
+      for (const n of notes) expect(SOUND_NAMES).toContain(`right${n}`);
+    }
+  });
+
+  test('wrong tiles still knock in a lifted wave', () => {
+    const w = waveSounds([true, false, true], [0, 1, 2], 3);
+    expect(w.map((x) => x.name)).toEqual(['right3', 'wrong', 'right12']);
+  });
+
+  test('Endless rounds climb two notes at a time, a step per round, and stop at the top', () => {
+    expect(climbNotes(1).map((n) => n.name)).toEqual(['right0', 'right2']);
+    expect(climbNotes(2).map((n) => n.name)).toEqual(['right1', 'right3']);
+    expect(climbNotes(12).map((n) => n.name)).toEqual(['right11', 'right13']);
+    expect(climbNotes(40).map((n) => n.name)).toEqual(['right11', 'right13']);
+    expect(climbNotes(1).map((n) => n.after)).toEqual([0, 110]);
+    for (let r = 1; r <= 20; r++) for (const n of climbNotes(r)) expect(SOUND_NAMES).toContain(n.name);
   });
 });
 
@@ -224,11 +278,10 @@ describe('the sound player', () => {
     const s = fresh();
     s.playSound('turn1');
     s.playSound('turn1');
-    s.playSound('turn1');
-    expect(mockCreated).toHaveLength(3);
-    expect(mockCreated.map((p) => p.play.mock.calls.length)).toEqual([1, 1, 1]);
+    expect(mockCreated).toHaveLength(2); // each of the 6 tile sounds has two players
+    expect(mockCreated.map((p) => p.play.mock.calls.length)).toEqual([1, 1]);
     expect(mockCreated.every((p) => p.seekTo.mock.calls.length === 0)).toBe(true);
-    s.playSound('turn1'); // all three still playing: the oldest restarts
+    s.playSound('turn1'); // both still playing: the oldest restarts
     expect(mockCreated[0].seekTo).toHaveBeenCalledWith(0);
     expect(mockCreated[0].play).toHaveBeenCalledTimes(2);
   });
@@ -292,7 +345,7 @@ describe('the sound player', () => {
 });
 
 describe('tile-turn feedback', () => {
-  test('the click is never the same variant twice in a row', () => {
+  test('the click is one of six variants, never the same one twice in a row', () => {
     jest.resetModules();
     const played: string[] = [];
     jest.doMock('../sound', () => ({ playSound: (n: string) => played.push(n) }));
@@ -302,6 +355,6 @@ describe('tile-turn feedback', () => {
     for (let i = 0; i < 300; i++) tapFeedback();
     expect(played).toHaveLength(300);
     for (let i = 1; i < played.length; i++) expect(played[i]).not.toBe(played[i - 1]);
-    expect(new Set(played)).toEqual(new Set(['turn1', 'turn2', 'turn3']));
+    expect(new Set(played)).toEqual(new Set(['turn1', 'turn2', 'turn3', 'turn4', 'turn5', 'turn6']));
   });
 });

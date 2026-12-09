@@ -23,13 +23,26 @@ export const revealEndMs = (count: number) => (count <= 0 ? 0 : revealDelay(coun
  */
 export const rightNote = (order: number, rights: number) => (rights <= 1 ? 4 : Math.round((order * 9) / (rights - 1)));
 
-/** The sound for each tile of the wave, in order: right tiles climb the scale, wrong tiles knock. */
-export function waveSounds(results: boolean[], inPlay: number[]): { tile: number; name: SoundName; at: number }[] {
+/** How many notes the wave can start higher (the scale has 14 notes; a wave uses 10). */
+export const MAX_LIFT = 4;
+
+/**
+ * How many notes higher the wave starts after `goodInARow` good rounds in a row of the same game:
+ * one note per good round, up to MAX_LIFT. A weaker round starts it at the bottom again.
+ */
+export const waveLift = (goodInARow: number) => Math.max(0, Math.min(MAX_LIFT, Math.floor(goodInARow)));
+
+/**
+ * The sound for each tile of the wave, in order: right tiles climb the scale, wrong tiles knock.
+ * `lift` (from waveLift) starts the climb that many notes higher.
+ */
+export function waveSounds(results: boolean[], inPlay: number[], lift = 0): { tile: number; name: SoundName; at: number }[] {
   const rights = inPlay.filter((i) => results[i]).length;
+  const up = waveLift(lift);
   let r = 0;
   return inPlay.map((tile, order) => ({
     tile,
-    name: (results[tile] ? `right${rightNote(r++, rights)}` : 'wrong') as SoundName,
+    name: (results[tile] ? `right${rightNote(r++, rights) + up}` : 'wrong') as SoundName,
     at: revealDelay(order, inPlay.length),
   }));
 }
@@ -42,4 +55,17 @@ export function resultSounds(correct: number, total: number, stars: number): { n
   if (total > 0 && correct === total) return [{ name: 'perfect', after: 0 }];
   if (total - correct === 1) return [{ name: 'nearMiss', after: 0 }];
   return ([ 'star1', 'star2', 'star3' ] as const).slice(0, Math.max(0, Math.min(3, stars))).map((name, i) => ({ name, after: i * 220 }));
+}
+
+/**
+ * Endless and League Runs have no wave: a cleared round plays two notes instead, a step higher
+ * each round (round 1: the lowest), so the run climbs as you keep going. The top is reached at
+ * round 12 and stays there.
+ */
+export function climbNotes(roundsCleared: number): { name: SoundName; after: number }[] {
+  const k = Math.max(0, Math.min(11, Math.floor(roundsCleared) - 1));
+  return [
+    { name: `right${k}` as SoundName, after: 0 },
+    { name: `right${k + 2}` as SoundName, after: 110 },
+  ];
 }

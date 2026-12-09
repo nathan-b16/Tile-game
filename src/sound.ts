@@ -7,6 +7,7 @@
 //   The audio session stays on between sounds, and files are loaded fully before the first play.
 // - Audio never throws into the game: any error is swallowed and the game goes on in silence.
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { duckMusic } from './music';
 import type { SoundName } from './soundNames';
 
 export const SOUND = {
@@ -20,6 +21,9 @@ const FILES: Record<SoundName, number> = {
   turn1: require('../assets/sounds/turn1.wav'),
   turn2: require('../assets/sounds/turn2.wav'),
   turn3: require('../assets/sounds/turn3.wav'),
+  turn4: require('../assets/sounds/turn4.wav'),
+  turn5: require('../assets/sounds/turn5.wav'),
+  turn6: require('../assets/sounds/turn6.wav'),
   check: require('../assets/sounds/check.wav'),
   right0: require('../assets/sounds/right0.wav'),
   right1: require('../assets/sounds/right1.wav'),
@@ -31,6 +35,10 @@ const FILES: Record<SoundName, number> = {
   right7: require('../assets/sounds/right7.wav'),
   right8: require('../assets/sounds/right8.wav'),
   right9: require('../assets/sounds/right9.wav'),
+  right10: require('../assets/sounds/right10.wav'),
+  right11: require('../assets/sounds/right11.wav'),
+  right12: require('../assets/sounds/right12.wav'),
+  right13: require('../assets/sounds/right13.wav'),
   wrong: require('../assets/sounds/wrong.wav'),
   perfect: require('../assets/sounds/perfect.wav'),
   star1: require('../assets/sounds/star1.wav'),
@@ -39,6 +47,8 @@ const FILES: Record<SoundName, number> = {
   nearMiss: require('../assets/sounds/nearMiss.wav'),
   tap: require('../assets/sounds/tap.wav'),
   tick: require('../assets/sounds/tick.wav'),
+  heartbeat: require('../assets/sounds/heartbeat.wav'),
+  whoosh: require('../assets/sounds/whoosh.wav'),
   shield: require('../assets/sounds/shield.wav'),
   streak: require('../assets/sounds/streak.wav'),
   promote: require('../assets/sounds/promote.wav'),
@@ -50,9 +60,24 @@ const FILES: Record<SoundName, number> = {
  * Players per sound: enough that one is always rewound and ready, even when the sound repeats
  * faster than it lasts (quick tile turns, several wrong tiles in one Check wave).
  */
-const POOL_SIZE: Partial<Record<SoundName, number>> = { turn1: 3, turn2: 3, turn3: 3, wrong: 4, tap: 3, tick: 2, check: 2 };
+const POOL_SIZE: Partial<Record<SoundName, number>> = { turn1: 2, turn2: 2, turn3: 2, turn4: 2, turn5: 2, turn6: 2, wrong: 4, tap: 3, tick: 2, check: 2, heartbeat: 2 };
 /** Sounds made ready at startup, so the busiest ones have no delay the first time. */
-const HOT: SoundName[] = ['turn1', 'turn2', 'turn3', 'check', 'right0', 'right1', 'right2', 'right3', 'right4', 'right5', 'right6', 'right7', 'right8', 'right9', 'wrong', 'tap', 'tick', 'perfect', 'nearMiss', 'star1', 'star2', 'star3'];
+const HOT: SoundName[] = [
+  'turn1', 'turn2', 'turn3', 'turn4', 'turn5', 'turn6', 'check',
+  'right0', 'right1', 'right2', 'right3', 'right4', 'right5', 'right6', 'right7', 'right8', 'right9', 'right10', 'right11', 'right12', 'right13',
+  'wrong', 'tap', 'tick', 'heartbeat', 'whoosh', 'perfect', 'nearMiss', 'star1', 'star2', 'star3',
+];
+
+/**
+ * Music ducking: these sounds dip the background music for about as long as they last (ms), so
+ * they stand out. Tile turns and button taps don't: dipping on every tap would make it pump.
+ * Check covers the short gap before its wave starts.
+ */
+export const DUCK_MS: Partial<Record<SoundName, number>> = {
+  check: 500, wrong: 260, perfect: 1200, star1: 500, star2: 500, star3: 600, nearMiss: 700,
+  heartbeat: 400, whoosh: 300, shield: 1000, streak: 1300, promote: 2000, trophy: 2200, gift: 1300,
+  ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`right${i}`, 420])),
+};
 
 /** A player and whether it sits at the start, ready to play at once. */
 type Slot = { player: AudioPlayer; ready: boolean };
@@ -106,6 +131,8 @@ export function playSound(name: SoundName, volume = 1) {
     slot.ready = false;
     slot.player.volume = Math.max(0, Math.min(1, volume));
     slot.player.play();
+    const duck = DUCK_MS[name];
+    if (duck) duckMusic(duck);
   } catch {
     // No sound is never a reason to stop the game.
   }

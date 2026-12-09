@@ -12,6 +12,13 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["expo", "start", "--web", "--port", "8082"],
       "port": 8082
+    },
+    {
+      "name": "app-web-offline",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8097"],
+      "env": { "EXPO_PUBLIC_SUPABASE_URL": "http://127.0.0.1:9" },
+      "port": 8097
     }
   ]
 }

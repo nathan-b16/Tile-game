@@ -27,7 +27,7 @@ import { PortalHost, TabPane } from './src/KeepAlive';
 import { FEEDBACK, resultFeedback, tapFeedback } from './src/feedback';
 import { playSound, SOUND, warmUpSounds } from './src/sound';
 import { setMusic, Track } from './src/music';
-import { resultSounds } from './src/reveal';
+import { climbNotes, resultSounds } from './src/reveal';
 import { League } from './src/League';
 import { leagueAbandon, LeagueResult, leagueResults, leagueRound, leagueStart, leagueSubmit, LeagueSubmit, markResultsSeen, useLeague } from './src/leagueClient';
 import { CURRENT_NEWS, DEFAULT_META, HistoryEntry, LEAGUE_RUNS_PER_DAY, Meta } from './src/meta';
@@ -101,6 +101,12 @@ function Game() {
   const [run, setRun] = useState<Run>({ kind: 'level', idx: 0 });
   const [round, setRound] = useState<Round | null>(null);
   const [gameId, setGameId] = useState(0);
+  /**
+   * Good rounds in a row of the same game (Classic board or level), for the check wave's climb:
+   * each one starts the wave a note higher (src/reveal.ts, waveLift). `waveLiftNow` is this round's.
+   */
+  const goodRun = useRef<{ game: string; inARow: number }>({ game: '', inARow: 0 });
+  const [waveLiftNow, setWaveLiftNow] = useState(0);
   /** Tile animation to play on this round's first board (only when going on from a result). */
   const [enterAnim, setEnterAnim] = useState<EnterKind | undefined>(undefined);
   const [turns, setTurns] = useState<number[]>([]);
@@ -453,11 +459,16 @@ function Game() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => onBack.current());
     return () => sub.remove();
   }, []);
-  // A soft tick for each of the last five seconds of looking (Echo times itself, so it has none).
+  // The last five seconds of looking: a soft tick for seconds 5 and 4, then a heartbeat for the last
+  // three (twice a second in League Runs, where it counts). Echo times itself, so it has none.
   const lookKind = def?.kind;
+  const leagueRun = run.kind === 'survival' && run.mode === 'league';
+  const halfSecondsLeft = Math.max(0, Math.ceil((totalMs - elapsed) / 500));
+  const beat = leagueRun && secondsLeft <= 3 ? halfSecondsLeft : secondsLeft;
   useEffect(() => {
-    if (phase === 'memorize' && lookKind !== 'echo' && secondsLeft > 0 && secondsLeft <= 5) playSound('tick');
-  }, [phase, lookKind, secondsLeft]);
+    if (phase !== 'memorize' || lookKind === 'echo' || secondsLeft <= 0 || secondsLeft > 5) return;
+    playSound(secondsLeft > 3 ? 'tick' : 'heartbeat');
+  }, [phase, lookKind, secondsLeft, beat]);
 
   let litIndex: number | null = null;
   let flashStep = 0;
@@ -754,6 +765,8 @@ function Game() {
   }
 
   function startPlay() {
+    // The pattern hides: a quiet whoosh (not in Echo, where the tiles go out one by one).
+    if (phase === 'memorize' && def?.kind !== 'echo') playSound('whoosh');
     setPlayStart(Date.now());
     setPhase('play');
   }
@@ -784,8 +797,18 @@ function Game() {
     setClueDay((c) => ({ day: today, used: (c.day === today ? c.used : 0) + 1 }));
   }
 
+  /** Which game a run is, for counting good rounds in a row (null: no check wave, e.g. Endless). */
+  function climbGame(): string | null {
+    if (run.kind === 'tier') return `tier-${run.key}`;
+    if (run.kind === 'level') return `level-${run.idx}`;
+    if (run.kind === 'daily') return 'daily';
+    return null;
+  }
+
   function check() {
     if (!round) return;
+    const climb = climbGame();
+    setWaveLiftNow(climb && goodRun.current.game === climb ? goodRun.current.inARow : 0);
     if (round.def.kind === 'echo' && run.kind === 'level') {
       const sides = sidesOf(round.def);
       const active = round.flashOrder.slice(0, echoStep);
@@ -872,6 +895,8 @@ function Game() {
         saveRecord(run.mode, run.round - 1, runMs);
         setEndReason('wrong');
       }
+      // A cleared round: two notes, a step higher each round, so the run climbs as it goes.
+      if (correct === res.length) climbNotes(run.round).forEach((n) => setTimeout(() => playSound(n.name), 150 + n.after));
     }
     setPhase('result');
   }
@@ -953,6 +978,12 @@ function Game() {
   function playAfterWave() {
     if (run.kind === 'survival' || (def?.kind === 'echo' && echoOutcome === 'next')) return;
     if (stars === 3) setConfettiGame(gameId);
+    // Count good rounds in a row of this game: the next wave starts a note higher (src/reveal.ts).
+    const climb = climbGame();
+    if (climb) {
+      const same = goodRun.current.game === climb ? goodRun.current.inARow : 0;
+      goodRun.current = { game: climb, inARow: stars >= NEXT_ROUND_STARS ? same + 1 : 0 };
+    }
     resultSounds(correctCount, total, stars).forEach((s) => (s.after ? setTimeout(() => playSound(s.name), s.after) : playSound(s.name)));
   }
   const allCorrect = correctCount === total;
@@ -1351,6 +1382,7 @@ function Game() {
                     marked={def.kind === 'spot' ? marked : undefined}
                     revealCheck={run.kind !== 'survival'}
                     onRevealEnd={onRevealEnd}
+                    waveLift={waveLiftNow}
                   />
                 </Tray>
                 )}

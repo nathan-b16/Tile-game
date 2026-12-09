@@ -3,7 +3,7 @@
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { playSound } from './sound';
-import type { SoundName } from './soundNames';
+import { TURN_VARIANTS, type SoundName } from './soundNames';
 
 export const FEEDBACK = { haptics: true };
 
@@ -11,10 +11,13 @@ const on = () => FEEDBACK.haptics && Platform.OS !== 'web';
 
 let lastTurn = 0;
 
-/** A tile turned: a click (one of three, never the same twice in a row) and a light tap. */
+/**
+ * A tile turned: a light tap and a wooden click, one of six a little higher or lower each (picked
+ * at random, never the same twice in a row), so fast tapping never sounds like a machine.
+ */
 export function tapFeedback() {
   if (on()) Haptics.selectionAsync().catch(() => {});
-  lastTurn = ((lastTurn + 1 + Math.floor(Math.random() * 2)) % 3) as number; // one of the other two
+  lastTurn = (lastTurn + 1 + Math.floor(Math.random() * (TURN_VARIANTS - 1))) % TURN_VARIANTS; // any of the other five
   playSound(`turn${lastTurn + 1}` as SoundName);
 }
 
