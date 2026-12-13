@@ -18,7 +18,9 @@ for (const f of FILES) {
     src.replace(/from '\.\/(\w+)'/g, "from './$1.ts'");
   const dest = path.join(root, 'supabase', 'functions', '_shared', f);
   const current = fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : '';
-  if (current === out) continue;
+  // Compare without line endings: git on Windows checks files out with CRLF, on Linux with LF.
+  const lf = (s) => s.replace(/\r\n/g, '\n');
+  if (lf(current) === lf(out)) continue;
   if (check) stale.push(f);
   else {
     fs.writeFileSync(dest, out);

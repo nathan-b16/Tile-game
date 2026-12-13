@@ -25,9 +25,6 @@ export function weekInfo(now = Date.now()) {
   return { number: n + 1, id: `W${n + 1}`, season: Math.ceil((n + 1) / SEASON_WEEKS), startsAt, endsAt };
 }
 
-/** UTC day key ("2026-12-01"), for the 3 League Runs a day. */
-export const utcDay = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
-
 /**
  * How many move up and down in a division of `size` players. 30 players: 5 and 5. Smaller
  * divisions (early days) move fewer, about one in six, and at least one goes up.

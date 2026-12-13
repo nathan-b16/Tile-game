@@ -133,8 +133,7 @@ out('icon.png', render(1024, {}));
 out('android-icon-foreground.png', render(1024, { inset: 171, radius: -1 }));
 out('android-icon-background.png', render(1024, { bg: BIRCH, tile: false }));
 out('android-icon-monochrome.png', render(1024, { inset: 171, radius: -1, mono: true }));
-// Splash and web favicon: the rounded tile, as on the website (corner radius 16 of 72).
-out('splash-icon.png', render(1024, { inset: 160, radius: 160 }));
+// Web favicon: the rounded tile, as on the website (corner radius 16 of 72).
 out('favicon.png', render(48, { radius: 10 }));
 // Google Play store listing icon: 512 x 512, full square (Play rounds the corners itself).
 fs.writeFileSync(path.join(__dirname, '..', 'store', 'play-icon-512.png'), render(512, {}));
