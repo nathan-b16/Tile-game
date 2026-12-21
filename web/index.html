@@ -118,8 +118,10 @@
       /* Carved into the wood: light edge below, shadow above */
       text-shadow: 0 2px 0 rgba(255, 240, 210, 0.7), 0 -1px 0 rgba(58, 35, 19, 0.25);
     }
-    /* One line, sized to fit the text column */
-    .copy h1 { font-size: clamp(42px, 5.6vw, 84px); white-space: nowrap; }
+    /* Icon and name on one line, sized to fit the text column */
+    .titleline { display: flex; align-items: center; gap: 18px; }
+    .titleline .logo { flex: none; }
+    .copy h1 { margin-top: 0; font-size: clamp(40px, 4.8vw, 72px); white-space: nowrap; }
     .lead {
       margin-top: 20px;
       font-weight: 500;
@@ -156,7 +158,7 @@
     @media (max-width: 860px) {
       .hero { grid-template-columns: 1fr; padding: 40px 16px 24px; gap: 16px; text-align: center; }
       .copy { order: -1; margin: 0 auto; }
-      .logo { margin: 0 auto; }
+      .titleline { justify-content: center; }
       .stores { justify-content: center; }
       .stage { height: 520px; min-height: 0; max-width: 460px; width: 100%; margin: 0 auto; }
       .phone { width: 46%; }
@@ -165,6 +167,9 @@
     }
     @media (max-width: 420px) {
       .stage { height: 420px; }
+      .titleline { gap: 12px; }
+      .titleline .logo { width: 52px; height: 52px; border-radius: 12px; }
+      .copy h1 { font-size: 40px; }
       .store { min-width: 0; flex: 1 1 150px; justify-content: center; gap: 8px; padding: 9px 10px; white-space: nowrap; }
       .store svg { width: 24px; height: 24px; }
       .store small { font-size: 10px; }
@@ -195,7 +200,8 @@
     </div>
 
     <div class="copy">
-      <!-- App icon: one painted tile -->
+      <!-- App icon (one painted tile) and the name, side by side -->
+      <div class="titleline">
       <svg class="logo" viewBox="0 0 72 72" role="img" aria-label="Twirly Tiles icon">
         <polygon points="36,36 0,0 72,0" fill="#E2402F" />
         <polygon points="36,36 72,0 72,72" fill="#2361D3" />
@@ -203,10 +209,11 @@
         <polygon points="36,36 0,72 0,0" fill="#3F9E46" />
         <circle cx="36" cy="36" r="7" fill="#fff" stroke="rgba(0,0,0,0.25)" stroke-width="1.5" />
       </svg>
-      <h1>Twirly Tiles</h1>
+        <h1>Twirly Tiles</h1>
+      </div>
       <p class="lead">
-        A pattern shows for a few seconds. Then you twist the wooden tiles to build it again from memory.
-        Bigger boards, stranger shapes, and a weekly league to climb.
+        How good is your memory, really? Find out one twist at a time.
+        A quick round on the bus, a new puzzle every day, and a league full of players to beat.
       </p>
       <div class="stores">
         <!-- Live on Google Play. The App Store is not out yet: a plain "Soon on" badge, not a link. -->
