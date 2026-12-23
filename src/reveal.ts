@@ -33,23 +33,23 @@ export const MAX_LIFT = 4;
 export const waveLift = (goodInARow: number) => Math.max(0, Math.min(MAX_LIFT, Math.floor(goodInARow)));
 
 /**
- * The sound for each tile of the wave, in order: right tiles climb the scale, wrong tiles knock.
+ * The sound for each right tile of the wave, in order, climbing the scale. Wrong tiles are silent
+ * (they only shake): the tiles are so close together that a second sound would play over the notes.
  * `lift` (from waveLift) starts the climb that many notes higher.
  */
 export function waveSounds(results: boolean[], inPlay: number[], lift = 0): { tile: number; name: SoundName; at: number }[] {
   const rights = inPlay.filter((i) => results[i]).length;
   const up = waveLift(lift);
   let r = 0;
-  return inPlay.map((tile, order) => ({
-    tile,
-    name: (results[tile] ? `right${rightNote(r++, rights) + up}` : 'wrong') as SoundName,
-    at: revealDelay(order, inPlay.length),
-  }));
+  return inPlay
+    .map((tile, order) => ({ tile, at: revealDelay(order, inPlay.length) }))
+    .filter(({ tile }) => results[tile])
+    .map(({ tile, at }) => ({ tile, name: `right${rightNote(r++, rights) + up}` as SoundName, at }));
 }
 
 /**
  * What plays after the wave: a perfect board gets the flourish, one tile away gets a soft sigh,
- * otherwise one note per star earned (none for no stars: the knocks already said it).
+ * otherwise one note per star earned (none for no stars).
  */
 export function resultSounds(correct: number, total: number, stars: number): { name: SoundName; after: number }[] {
   if (total > 0 && correct === total) return [{ name: 'perfect', after: 0 }];

@@ -122,19 +122,20 @@ describe('check wave timing', () => {
     expect(w.map((x) => x.at)).toEqual(Array.from({ length: 9 }, (_, i) => revealDelay(i, 9)));
   });
 
-  test('wrong tiles knock, and only right tiles count toward the climb', () => {
+  test('wrong tiles are silent, and only right tiles count toward the climb', () => {
     const results = [true, false, true, true, false, true, true, true, true];
     const w = waveSounds(results, [...Array(9).keys()]);
-    expect(w.filter((x) => x.name === 'wrong').map((x) => x.tile)).toEqual([1, 4]);
-    const notes = w.filter((x) => x.name !== 'wrong').map((x) => Number(x.name.replace('right', '')));
+    expect(w.map((x) => x.tile)).toEqual([0, 2, 3, 5, 6, 7, 8]); // no sound for tiles 1 and 4
+    expect(w.map((x) => x.at)).toEqual([0, 2, 3, 5, 6, 7, 8].map((i) => revealDelay(i, 9))); // still in time with the hops
+    const notes = w.map((x) => Number(x.name.replace('right', '')));
     expect(notes[0]).toBe(0);
     expect(notes[notes.length - 1]).toBe(9);
   });
 
   test('only the tiles in play are heard (Echo)', () => {
     const w = waveSounds([true, true, false, true], [0, 2]);
-    expect(w.map((x) => x.tile)).toEqual([0, 2]);
-    expect(w.map((x) => x.name)).toEqual(['right4', 'wrong']); // a lone right tile gets a middle note
+    expect(w.map((x) => x.tile)).toEqual([0]);
+    expect(w.map((x) => x.name)).toEqual(['right4']); // a lone right tile gets a middle note
   });
 });
 
@@ -156,9 +157,9 @@ describe('the climb', () => {
     }
   });
 
-  test('wrong tiles still knock in a lifted wave', () => {
+  test('wrong tiles are silent in a lifted wave too', () => {
     const w = waveSounds([true, false, true], [0, 1, 2], 3);
-    expect(w.map((x) => x.name)).toEqual(['right3', 'wrong', 'right12']);
+    expect(w.map((x) => x.name)).toEqual(['right3', 'right12']);
   });
 
   test('Endless rounds climb two notes at a time, a step per round, and stop at the top', () => {
@@ -184,7 +185,7 @@ describe('sounds after the wave', () => {
     expect(resultSounds(7, 9, 2).map((s) => s.name)).toEqual(['star1', 'star2']);
     expect(resultSounds(7, 9, 2).map((s) => s.after)).toEqual([0, 220]);
   });
-  test('no stars means silence (the knocks already said it)', () => {
+  test('no stars means silence', () => {
     expect(resultSounds(3, 9, 0)).toEqual([]);
   });
   test('nothing for an empty board', () => {

@@ -37,7 +37,7 @@ You asked for 10 new four-color schemes wherever there are four colors, except E
 |---|---|
 | `turn1` to `turn3` | A tile turns (a different click each time, never the same twice in a row) |
 | `check` | You tap Check |
-| `right0` to `right9`, `wrong` | The check wave: each right tile plays the next note up the scale, each wrong tile a knock, in time with its hop or shake (not in Endless) |
+| `right0` to `right9` | The check wave: each right tile plays the next note up the scale, in time with its hop (not in Endless). Wrong tiles only shake: the `wrong` knock played over the notes, so it's not used any more |
 | `perfect` | After the wave, when every tile is right |
 | `nearMiss` | After the wave, when exactly one tile is wrong |
 | `star1` to `star3` | After the wave, one rising note per star when neither of the above applies |

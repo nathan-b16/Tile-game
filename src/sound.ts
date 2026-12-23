@@ -58,14 +58,14 @@ const FILES: Record<SoundName, number> = {
 
 /**
  * Players per sound: enough that one is always rewound and ready, even when the sound repeats
- * faster than it lasts (quick tile turns, several wrong tiles in one Check wave).
+ * faster than it lasts (quick tile turns).
  */
-const POOL_SIZE: Partial<Record<SoundName, number>> = { turn1: 2, turn2: 2, turn3: 2, turn4: 2, turn5: 2, turn6: 2, wrong: 4, tap: 3, tick: 2, check: 2, heartbeat: 2 };
+const POOL_SIZE: Partial<Record<SoundName, number>> = { turn1: 2, turn2: 2, turn3: 2, turn4: 2, turn5: 2, turn6: 2, tap: 3, tick: 2, check: 2, heartbeat: 2 };
 /** Sounds made ready at startup, so the busiest ones have no delay the first time. */
 const HOT: SoundName[] = [
   'turn1', 'turn2', 'turn3', 'turn4', 'turn5', 'turn6', 'check',
   'right0', 'right1', 'right2', 'right3', 'right4', 'right5', 'right6', 'right7', 'right8', 'right9', 'right10', 'right11', 'right12', 'right13',
-  'wrong', 'tap', 'tick', 'heartbeat', 'whoosh', 'perfect', 'nearMiss', 'star1', 'star2', 'star3',
+  'tap', 'tick', 'heartbeat', 'whoosh', 'perfect', 'nearMiss', 'star1', 'star2', 'star3',
 ];
 
 /**

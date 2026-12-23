@@ -93,7 +93,7 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
   // Check reveal order: the tiles in play, one after another; the whole wave stays near a second.
   const checked = results ? tiles.map((_, i) => i).filter((i) => !active || active.includes(i)) : [];
 
-  // The wave's sounds: each right tile plays the next note up the scale, each wrong tile a knock.
+  // The wave's sounds: each right tile plays the next note up the scale; wrong tiles are silent.
   // Each tile plays its own sound the moment its hop or shake starts (see Tile), so they can't drift.
   const wave = revealCheck && results ? waveSounds(results, checked, waveLift) : [];
   const lastTile = checked[checked.length - 1];
