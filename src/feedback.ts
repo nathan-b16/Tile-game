@@ -21,8 +21,8 @@ export function tapFeedback() {
   playSound(`turn${lastTurn + 1}` as SoundName);
 }
 
-/** You tapped Check: a "tok", and a buzz that says all right or something wrong. */
-export function resultFeedback(ok: boolean) {
-  if (on()) Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
-  playSound('check');
+/** You tapped Check: one sound for the result, and a happy or a "not quite" buzz to match. */
+export function resultFeedback(sound: SoundName) {
+  if (on()) Haptics.notificationAsync(sound !== 'incorrect' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
+  playSound(sound);
 }

@@ -1,5 +1,8 @@
 # Twirly Tiles: sounds, game feel, goals and achievements
 
+> **Sounds changed on 2026-12-23: see [sound-rework.md](sound-rework.md).** Check now plays one simple note,
+> by stars. The parts below about notes per tile, stars and near misses are history.
+
 Plan from 2026-11-29. Two ideas from "how can the game be more fun":
 
 - **Part 1: Sounds and game feel.** Sounds, a celebration on perfect boards, a kinder "so close!" message, and a snappier tile turn.

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { ColorName, LevelDef } from './game';
 import { INK, LOOK, PAINT, WOOD } from './theme';
-import { revealDelay, waveSounds } from './reveal';
+import { revealDelay } from './reveal';
 import { symbolIndexMap } from './symbols';
 import { BulbIcon } from './ui';
 import { boardLayout, Pos, RING_HUB, ringBand } from './layout';
@@ -50,10 +50,8 @@ type Props = {
   enter?: EnterKind;
   /** Reveal the check results tile by tile, in reading order (not used in Endless). */
   revealCheck?: boolean;
-  /** Called when the last tile of the check reveal has finished (for the sounds that follow). */
+  /** Called when the last tile of the check reveal has finished (for the confetti). */
   onRevealEnd?: () => void;
-  /** Start the wave's climbing notes this many notes higher (good rounds in a row; see waveLift). */
-  waveLift?: number;
 };
 
 /**
@@ -82,7 +80,7 @@ export function enterWaveMs(def: LevelDef, kind: EnterKind) {
  * Memoized: the game screen re-renders on every clock tick, and the board only needs to when its
  * own props change (a tap, a lit tile, the check results).
  */
-export const Board = memo(function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked, enter, revealCheck, onRevealEnd, waveLift = 0 }: Props) {
+export const Board = memo(function Board({ def, tiles: colors, turns, width, keyPrefix, disabled, onRotate, results, locked = [], litIndex, active, marked, enter, revealCheck, onRevealEnd }: Props) {
   const { shape } = def;
   const { tiles, tileW, boardH } = useMemo(() => boardLayout(def, width), [def, width]);
   // Settings → Tile symbols: a different shape on each color of this board (one object per board,
@@ -92,10 +90,6 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
   const symbols = useMemo(() => (symbolsOn ? symbolIndexMap(palette) : undefined), [symbolsOn, palette]);
   // Check reveal order: the tiles in play, one after another; the whole wave stays near a second.
   const checked = results ? tiles.map((_, i) => i).filter((i) => !active || active.includes(i)) : [];
-
-  // The wave's sounds: each right tile plays the next note up the scale; wrong tiles are silent.
-  // Each tile plays its own sound the moment its hop or shake starts (see Tile), so they can't drift.
-  const wave = revealCheck && results ? waveSounds(results, checked, waveLift) : [];
   const lastTile = checked[checked.length - 1];
 
   return (
@@ -150,7 +144,6 @@ export const Board = memo(function Board({ def, tiles: colors, turns, width, key
                 ? {
                     ok: results[i],
                     delay: revealDelay(checked.indexOf(i), checked.length),
-                    sound: wave.find((w) => w.tile === i)?.name,
                     onDone: i === lastTile ? onRevealEnd : undefined,
                   }
                 : undefined

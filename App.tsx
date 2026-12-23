@@ -25,9 +25,9 @@ import { Sheet } from './src/Sheet';
 import { ErrorBoundary } from './src/ErrorBoundary';
 import { PortalHost, TabPane } from './src/KeepAlive';
 import { FEEDBACK, resultFeedback, tapFeedback } from './src/feedback';
-import { playSound, SOUND, warmUpSounds } from './src/sound';
+import { playInTurn, playSound, SOUND, warmUpSounds } from './src/sound';
 import { setMusic, Track } from './src/music';
-import { climbNotes, resultSounds } from './src/reveal';
+import { runNote, starSound } from './src/reveal';
 import { League } from './src/League';
 import { leagueAbandon, LeagueResult, leagueResults, leagueRound, leagueStart, leagueSubmit, LeagueSubmit, markResultsSeen, useLeague } from './src/leagueClient';
 import { CURRENT_NEWS, DEFAULT_META, HistoryEntry, LEAGUE_RUNS_PER_DAY, Meta } from './src/meta';
@@ -101,12 +101,6 @@ function Game() {
   const [run, setRun] = useState<Run>({ kind: 'level', idx: 0 });
   const [round, setRound] = useState<Round | null>(null);
   const [gameId, setGameId] = useState(0);
-  /**
-   * Good rounds in a row of the same game (Classic board or level), for the check wave's climb:
-   * each one starts the wave a note higher (src/reveal.ts, waveLift). `waveLiftNow` is this round's.
-   */
-  const goodRun = useRef<{ game: string; inARow: number }>({ game: '', inARow: 0 });
-  const [waveLiftNow, setWaveLiftNow] = useState(0);
   /** Tile animation to play on this round's first board (only when going on from a result). */
   const [enterAnim, setEnterAnim] = useState<EnterKind | undefined>(undefined);
   const [turns, setTurns] = useState<number[]>([]);
@@ -216,7 +210,7 @@ function Game() {
       const shownCrowns = shown.reduce((s, g) => s + g.crowns, 0);
       const amount = [shownStars && `+${shownStars} stars`, shownCrowns && `+${shownCrowns} crowns`].filter(Boolean).join(' and ');
       const streakOnly = shown.every((g) => g.source === 'streak');
-      playSound(streakOnly ? 'streak' : 'gift');
+      playInTurn(streakOnly ? 'streak' : 'gift');
       setNotice(
         streakOnly
           ? { title: 'Streak reward!', line: `${amount} for 7 more days of Daily puzzles in a row. Keep it going!` }
@@ -486,12 +480,12 @@ function Game() {
   const echoActive = useMemo(() => echoOrder?.slice(0, echoStep), [echoOrder, echoStep]);
 
   // The board is memoized, so it gets handlers that never change and call the latest version.
-  const handlers = useRef({ rotate, playAfterWave });
+  const handlers = useRef({ rotate, afterReveal });
   useEffect(() => {
-    handlers.current = { rotate, playAfterWave };
+    handlers.current = { rotate, afterReveal };
   });
   const onRotate = useCallback((i: number) => handlers.current.rotate(i), []);
-  const onRevealEnd = useCallback(() => handlers.current.playAfterWave(), []);
+  const onRevealEnd = useCallback(() => handlers.current.afterReveal(), []);
 
   // ---- Actions ----
   /** Classic boards open by collecting stars on the board before (src/levels.ts, tierOpen). */
@@ -797,18 +791,8 @@ function Game() {
     setClueDay((c) => ({ day: today, used: (c.day === today ? c.used : 0) + 1 }));
   }
 
-  /** Which game a run is, for counting good rounds in a row (null: no check wave, e.g. Endless). */
-  function climbGame(): string | null {
-    if (run.kind === 'tier') return `tier-${run.key}`;
-    if (run.kind === 'level') return `level-${run.idx}`;
-    if (run.kind === 'daily') return 'daily';
-    return null;
-  }
-
   function check() {
     if (!round) return;
-    const climb = climbGame();
-    setWaveLiftNow(climb && goodRun.current.game === climb ? goodRun.current.inARow : 0);
     if (round.def.kind === 'echo' && run.kind === 'level') {
       const sides = sidesOf(round.def);
       const active = round.flashOrder.slice(0, echoStep);
@@ -817,10 +801,11 @@ function Game() {
       const count = round.target.length;
       const outcome = ok ? (echoStep === count ? 'done' : 'next') : 'over';
       setResults(res);
-      resultFeedback(ok);
       setEchoOutcome(outcome);
+      const s = echoStars(ok ? echoStep : echoStep - 1, count);
+      // A right step sounds right too, before there are any stars.
+      resultFeedback(starSound(outcome === 'next' ? 1 : s));
       if (outcome !== 'next') {
-        const s = echoStars(ok ? echoStep : echoStep - 1, count);
         setStars(s);
         collectLevelStars(run.idx, s);
       }
@@ -835,26 +820,30 @@ function Game() {
     const correct = res.filter(Boolean).length;
     const time = Math.round((Date.now() - playStart) / 1000);
     setResults(res);
-    resultFeedback(correct === res.length);
+    const perfect = correct === res.length;
+    const s =
+      run.kind === 'level' && round.def.kind === 'spot'
+        ? spotStars(
+            round.changed.filter((i) => marked.includes(i)).length,
+            round.changed.length,
+            marked.filter((i) => !round.changed.includes(i)).length,
+            time,
+            round.def.parSeconds,
+          )
+        : scoreStars(round.def, correct, time, run.kind === 'daily' ? 0 : cluesUsedGame);
+    // One sound per Check, by stars. Endless rounds have no stars: a cleared one plays its own note,
+    // a step higher each round.
+    if (run.kind === 'survival') resultFeedback(perfect ? runNote(run.round) : 'incorrect');
+    else resultFeedback(starSound(s));
     setPlayTime(time);
     if (run.kind === 'level') {
-      const s =
-        round.def.kind === 'spot'
-          ? spotStars(
-              round.changed.filter((i) => marked.includes(i)).length,
-              round.changed.length,
-              marked.filter((i) => !round.changed.includes(i)).length,
-              time,
-              round.def.parSeconds,
-            )
-          : scoreStars(round.def, correct, time, cluesUsedGame);
       setStars(s);
       collectLevelStars(run.idx, s);
     } else if (run.kind === 'daily' && run.preview) {
-      setStars(scoreStars(round.def, correct, time, 0));
+      setStars(s);
     } else if (run.kind === 'daily') {
       // Shown now; the server checks the board, keeps the score and updates the streak.
-      setStars(scoreStars(round.def, correct, time, 0));
+      setStars(s);
       account
         .submitDaily(turns, Date.now() - playStart)
         .then((r) => {
@@ -863,7 +852,6 @@ function Game() {
         })
         .catch((e) => setDailyError((e as Error).message));
     } else if (run.kind === 'tier') {
-      const s = scoreStars(round.def, correct, time, cluesUsedGame);
       const tier = tierOf(run.key);
       const before = tierStars[run.key];
       // Classic boards are collections too: stars count up to the goal, then it's for fun.
@@ -895,8 +883,6 @@ function Game() {
         saveRecord(run.mode, run.round - 1, runMs);
         setEndReason('wrong');
       }
-      // A cleared round: two notes, a step higher each round, so the run climbs as it goes.
-      if (correct === res.length) climbNotes(run.round).forEach((n) => setTimeout(() => playSound(n.name), 150 + n.after));
     }
     setPhase('result');
   }
@@ -971,20 +957,14 @@ function Game() {
   const total = def ? tileCount(def) : 0;
 
   /**
-   * Called by the board when the last tile of the check wave has finished: a flourish for a
-   * perfect board, a soft sigh when one tile is wrong, otherwise notes for the stars. Endless has
-   * no wave, and an Echo step that moves on isn't a result yet.
+   * Called by the board when the last tile of the check reveal has finished: confetti and a
+   * hooray for three stars. Endless has no reveal, and an Echo step that moves on isn't a result yet.
    */
-  function playAfterWave() {
+  function afterReveal() {
     if (run.kind === 'survival' || (def?.kind === 'echo' && echoOutcome === 'next')) return;
-    if (stars === 3) setConfettiGame(gameId);
-    // Count good rounds in a row of this game: the next wave starts a note higher (src/reveal.ts).
-    const climb = climbGame();
-    if (climb) {
-      const same = goodRun.current.game === climb ? goodRun.current.inARow : 0;
-      goodRun.current = { game: climb, inARow: stars >= NEXT_ROUND_STARS ? same + 1 : 0 };
-    }
-    resultSounds(correctCount, total, stars).forEach((s) => (s.after ? setTimeout(() => playSound(s.name), s.after) : playSound(s.name)));
+    if (stars !== 3) return;
+    setConfettiGame(gameId);
+    playInTurn('hooray');
   }
   const allCorrect = correctCount === total;
   // Classic, Shapes and Twists: new colors after a good round, otherwise the same ones again.
@@ -1382,7 +1362,6 @@ function Game() {
                     marked={def.kind === 'spot' ? marked : undefined}
                     revealCheck={run.kind !== 'survival'}
                     onRevealEnd={onRevealEnd}
-                    waveLift={waveLiftNow}
                   />
                 </Tray>
                 )}

@@ -4,8 +4,6 @@ import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { ColorName, COLORS, Shape } from './game';
 import { tileHeight } from './layout';
 import { CHECK_MS } from './reveal';
-import { playSound } from './sound';
-import type { SoundName } from './soundNames';
 import { SymbolMark } from './SymbolMark';
 import { inkFor, polygonSpot, Spot, squareSpots, symbolFor } from './symbols';
 
@@ -40,8 +38,6 @@ type Props = {
   check?: {
     ok: boolean;
     delay: number;
-    /** Played the moment this tile's hop or shake starts, so sound and motion stay together. */
-    sound?: SoundName;
     /** Called when this tile's reveal has finished (the board uses it on the last tile). */
     onDone?: () => void;
   };
@@ -124,7 +120,7 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
   const sides = colors.length;
   const height = tileHeight(shape, width);
   const checkDelay = check?.delay;
-  // The latest sound/callback, read when the reveal starts and ends (re-renders don't restart it).
+  // The latest callback, read when the reveal ends (re-renders don't restart it).
   const checkRef = useRef(check);
   useEffect(() => {
     checkRef.current = check;
@@ -132,15 +128,11 @@ function TileView({ shape, colors, turns, width, x, y, onPress, disabled, hidden
 
   useEffect(() => {
     if (checkDelay === undefined) return;
-    // Wait, then start the sound and the hop/shake in the same moment. (Separate timers for the
-    // sounds drifted behind the animation when the phone was busy drawing the result screen.)
     let reveal: Animated.CompositeAnimation | null = null;
     let stopped = false;
     const wait = Animated.delay(checkDelay);
     wait.start(({ finished }) => {
       if (!finished || stopped) return;
-      const c = checkRef.current;
-      if (c?.sound) playSound(c.sound);
       reveal = Animated.timing(chk, { toValue: 1, duration: CHECK_MS, easing: Easing.linear, useNativeDriver });
       reveal.start((r) => r.finished && !stopped && checkRef.current?.onDone?.());
     });
@@ -460,7 +452,6 @@ function sameTile(a: Props, b: Props) {
     a.enterDelay === b.enterDelay &&
     a.check?.ok === b.check?.ok &&
     a.check?.delay === b.check?.delay &&
-    a.check?.sound === b.check?.sound &&
     !!a.check?.onDone === !!b.check?.onDone &&
     a.symbols === b.symbols &&
     a.band?.inner === b.band?.inner &&

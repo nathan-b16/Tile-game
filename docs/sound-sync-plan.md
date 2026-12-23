@@ -1,5 +1,8 @@
 # Sound sync and new sounds (try-out, December 2026)
 
+> **Sounds changed on 2026-12-23: see [sound-rework.md](sound-rework.md).** Check now plays one simple note,
+> by stars. The parts below about notes per tile, stars and near misses are history.
+
 Branch: `try/sounds`. **Status: built 2026-12-09, waiting to be tried on the test app.** Only the **test app** gets this (GitHub → Actions → **Send to test app** →
 *Use workflow from* `try/sounds`). Players hear nothing until it is merged into `main` and you click
 **Publish to players**.

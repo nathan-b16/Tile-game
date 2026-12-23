@@ -1,7 +1,7 @@
 // Daily puzzle result: stars, your place today, the streak, and when the next puzzle comes.
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { playSound } from './sound';
+import { playInTurn } from './sound';
 import type { DailySubmit } from './account';
 import { FlameIcon } from './DailyCard';
 import { msUntilNextDaily } from './daily';
@@ -27,7 +27,7 @@ export function DailyResultView(p: { outcome: DailySubmit | null; error: string 
   // When a shield saves the streak, say it with a sound (a 7-day reward plays its own with the gift message).
   const shieldUsed = (o?.streak.shieldsUsed ?? 0) > 0;
   useEffect(() => {
-    if (shieldUsed) playSound('shield');
+    if (shieldUsed) playInTurn('shield');
   }, [shieldUsed]);
   return (
     <View style={{ alignItems: 'center' }}>

@@ -1,5 +1,6 @@
-// Makes every Twirly Tiles sound effect from scratch, with math: no recordings, no samples, no
-// third-party audio. Because we generate them ourselves, we own them completely.
+// Makes the Twirly Tiles sound effects from scratch, with math: no recordings, no samples, no
+// third-party audio. Because we generate them ourselves, we own them completely. The only
+// exception is in RECORDED below: a public-domain recording that this script lists but doesn't make.
 // docs/sounds-and-goals-plan.md, Part 3 has the copyright rules.
 //
 //   node tools/make-sounds.cjs
@@ -141,17 +142,23 @@ function bell(b, t0, freq, amp = 1, tau = 0.5) {
   [[1, 1, 1], [2.0, 0.5, 0.6], [2.76, 0.35, 0.4], [5.4, 0.15, 0.2]].forEach(([mult, a, t]) => sine(b, t0, freq * mult, a * amp, tau * t, 0.001));
 }
 
-/** A low wooden knock: "nope". */
-function knock(b, t0, amp = 1) {
-  sine(b, t0, 175, 1.0 * amp, 0.05, 0.001);
-  sine(b, t0, 90, 0.5 * amp, 0.06, 0.001);
-  click(b, t0, 0.4 * amp, 0.01, 600, 1.0, 99);
+/** One low, muffled wooden note that sinks a little as it fades: "not quite", never a buzzer. */
+function sink(b, t0, freq, amp = 1) {
+  const start = Math.round(t0 * SR);
+  let phase = 0;
+  for (let i = start; i < b.length; i++) {
+    const t = (i - start) / SR;
+    phase += (2 * Math.PI * freq * (1 - 0.16 * (1 - Math.exp(-t / 0.11)))) / SR;
+    const env = 1 - Math.exp(-t / 0.002);
+    // The octave above keeps it clear on phone speakers, which barely play the lowest notes.
+    b[i] += amp * env * (Math.sin(phase) * Math.exp(-t / 0.15) + 0.45 * Math.sin(2 * phase) * Math.exp(-t / 0.09) + 0.1 * Math.sin(4 * phase) * Math.exp(-t / 0.025));
+  }
+  click(b, t0, 0.1 * amp, 0.003, 900, 1.1, 77);
 }
 
 // Plain major-pentatonic notes (Hz): C D E G A over two octaves.
 const N = { C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880.0, C6: 1046.5, D6: 1174.66, E6: 1318.51, G6: 1567.98, A6: 1760.0, C7: 2093.0, D7: 2349.32, E7: 2637.02, G7: 3135.96 };
-// 14 notes: the check wave uses 10 of them in a row, starting higher (up to 4 notes) as you keep
-// winning (src/reveal.ts), and Endless rounds climb them one by one.
+// 14 notes: Endless and League rounds climb them one by one (src/reveal.ts).
 const SCALE = [N.C5, N.D5, N.E5, N.G5, N.A5, N.C6, N.D6, N.E6, N.G6, N.A6, N.C7, N.D7, N.E7, N.G7];
 
 // ---- The sounds ----
@@ -160,21 +167,9 @@ const SOUNDS = [
   ...[[0.94, 1.0], [0.97, 1.04], [1.0, 0.97], [1.03, 1.02], [1.06, 0.96], [1.09, 1.03]].map(([pitch, body], i) => [
     `turn${i + 1}`, 0.12, 0.42, (b) => flip(b, pitch, 11 + i, body), `A tile turns (variant ${i + 1} of 6, a little ${pitch < 1 ? 'lower' : pitch > 1 ? 'higher' : 'in the middle'})`,
   ]),
-  ['check', 0.2, 0.5, (b) => { sine(b, 0, 260, 0.7, 0.05, 0.002); sine(b, 0, 130, 0.5, 0.07, 0.002); click(b, 0, 0.15, 0.003, 900, 1.2, 21); }, 'You tap Check'],
-  ...SCALE.map((f, i) => [`right${i}`, 0.42, i >= 10 ? 0.38 : 0.45, (b) => marimba(b, 0, f, 1, i >= 10 ? 0.2 : 0.25), `A right tile in the check wave or a cleared Endless round, note ${i + 1} of 14 up the scale`]),
-  ['wrong', 0.22, 0.5, (b) => knock(b, 0), 'A wrong tile in the check wave'],
-  ['perfect', 1.2, 0.6, (b) => {
-    // The wave climbs C5 up to A6 (or higher); this lands it home on C: a bright top C7 over a soft
-    // C-E-G chord, then a shimmer. One phrase that resolves, not a second tune.
-    marimba(b, 0, N.C7, 0.85, 0.55);
-    [N.C6, N.E6, N.G6].forEach((f, i) => marimba(b, 0.05 + i * 0.045, f, 0.7, 0.6));
-    sine(b, 0.2, 2093, 0.07, 0.5, 0.01);
-    sine(b, 0.2, 2099, 0.07, 0.5, 0.01); // two almost equal pitches shimmer against each other
-  }, 'A perfect board: the climb lands home on C'],
-  ['star1', 0.5, 0.5, (b) => marimba(b, 0, N.E5, 1, 0.35), 'First star'],
-  ['star2', 0.5, 0.5, (b) => marimba(b, 0, N.G5, 1, 0.35), 'Second star'],
-  ['star3', 0.6, 0.55, (b) => { marimba(b, 0, N.C6, 1, 0.4); marimba(b, 0, N.E6, 0.4, 0.4); }, 'Third star'],
-  ['nearMiss', 0.7, 0.5, (b) => { marimba(b, 0, N.A5, 0.9, 0.3); marimba(b, 0.16, N.G5, 0.7, 0.3); }, 'One tile away: a soft sigh'],
+  ...SCALE.map((f, i) => [`right${i}`, 0.42, i >= 10 ? 0.38 : 0.45, (b) => marimba(b, 0, f, 1, i >= 10 ? 0.2 : 0.25), `A cleared Endless or League round, note ${i + 1} of 14 up the scale`]),
+  ['correct', 0.5, 0.5, (b) => marimba(b, 0, N.E5, 1, 0.35), 'Check: you earned at least one star'],
+  ['incorrect', 0.6, 0.55, (b) => sink(b, 0, 415), 'Check: no stars, or an Endless run is over'],
   ['tap', 0.07, 0.32, (b) => { sine(b, 0, 620, 0.6, 0.015, 0.001); click(b, 0, 0.2, 0.002, 1400, 1.2, 31); }, 'A button tap'],
   ['heartbeat', 0.4, 0.55, (b) => heartbeat(b), 'Heartbeat in the last 3 seconds of looking (twice a second in League Runs)'],
   ['whoosh', 0.3, 0.38, (b) => whoosh(b), 'The pattern hides: time to rebuild'],
@@ -197,6 +192,11 @@ const SOUNDS = [
     bell(b, 0.5, N.G6, 0.35, 0.7);
   }, 'A trophy'],
   ['gift', 1.3, 0.6, (b) => { bell(b, 0, N.A5, 1, 0.55); bell(b, 0.13, 1318.5, 0.8, 0.55); }, 'A gift or reward'],
+];
+
+/** Files that are not made here. Only CC0 / public domain: [name, what it's for, where it came from]. */
+const RECORDED = [
+  ['hooray', 'Three stars: a crowd cheers with the confetti', 'CC0: "hooray.wav" by Vesperia94, https://freesound.org/people/Vesperia94/sounds/403057/ (downloaded 2026-12-23, shortened and levelled)'],
 ];
 
 // ---- Writing the files ----
@@ -242,9 +242,10 @@ for (const [name, sec, peak, build, use] of SOUNDS) {
 const lines = [
   '# Sound licenses',
   '',
-  'Every file in this folder is **original**: made from scratch by `tools/make-sounds.cjs` (sine waves, filtered',
-  'noise and simple envelopes). No recordings, samples, loops or third-party audio were used, so there is no',
-  'license to follow and no attribution to show. Run `node tools/make-sounds.cjs` to rebuild them exactly.',
+  'Every file in this folder except `hooray.wav` is **original**: made from scratch by `tools/make-sounds.cjs` (sine waves, filtered',
+  'noise and simple envelopes), with no recordings, samples or loops. `hooray.wav` is a public-domain (CC0)',
+  'recording. So there is no license to follow and no attribution to show. Run `node tools/make-sounds.cjs` to',
+  'rebuild the original ones exactly.',
   '',
   'If a sound from anywhere else is ever added, it must be CC0 or public domain, and it gets its own row below',
   'with the source, author, license and date (see docs/sounds-and-goals-plan.md, Part 3). A test fails if a',
@@ -253,6 +254,7 @@ const lines = [
   '| File | Used for | Origin |',
   '|---|---|---|',
   ...rows.map((r) => `| ${r.name}.wav | ${r.use} | Original, made by tools/make-sounds.cjs |`),
+  ...RECORDED.map(([name, use, origin]) => `| ${name}.wav | ${use} | ${origin} |`),
   '',
 ];
 fs.writeFileSync(path.join(OUT, 'LICENSES.md'), lines.join('\n'));

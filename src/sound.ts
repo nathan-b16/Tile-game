@@ -1,5 +1,5 @@
-// Sound effects (docs/sounds-and-goals-plan.md). All sounds are original, made by
-// tools/make-sounds.cjs. Uses expo-audio (works in Expo Go).
+// Sound effects (docs/sounds-and-goals-plan.md). All sounds are made by
+// tools/make-sounds.cjs, except the hooray (assets/sounds/LICENSES.md). Uses expo-audio (works in Expo Go).
 //
 // - `SOUND.enabled` and `SOUND.onSilent` follow Settings; App keeps them in sync every render.
 // - No delay on play: every sound has a few players that are rewound to the start as soon as they
@@ -24,7 +24,6 @@ const FILES: Record<SoundName, number> = {
   turn4: require('../assets/sounds/turn4.wav'),
   turn5: require('../assets/sounds/turn5.wav'),
   turn6: require('../assets/sounds/turn6.wav'),
-  check: require('../assets/sounds/check.wav'),
   right0: require('../assets/sounds/right0.wav'),
   right1: require('../assets/sounds/right1.wav'),
   right2: require('../assets/sounds/right2.wav'),
@@ -39,12 +38,9 @@ const FILES: Record<SoundName, number> = {
   right11: require('../assets/sounds/right11.wav'),
   right12: require('../assets/sounds/right12.wav'),
   right13: require('../assets/sounds/right13.wav'),
-  wrong: require('../assets/sounds/wrong.wav'),
-  perfect: require('../assets/sounds/perfect.wav'),
-  star1: require('../assets/sounds/star1.wav'),
-  star2: require('../assets/sounds/star2.wav'),
-  star3: require('../assets/sounds/star3.wav'),
-  nearMiss: require('../assets/sounds/nearMiss.wav'),
+  correct: require('../assets/sounds/correct.wav'),
+  incorrect: require('../assets/sounds/incorrect.wav'),
+  hooray: require('../assets/sounds/hooray.wav'),
   tap: require('../assets/sounds/tap.wav'),
   tick: require('../assets/sounds/tick.wav'),
   heartbeat: require('../assets/sounds/heartbeat.wav'),
@@ -60,22 +56,20 @@ const FILES: Record<SoundName, number> = {
  * Players per sound: enough that one is always rewound and ready, even when the sound repeats
  * faster than it lasts (quick tile turns).
  */
-const POOL_SIZE: Partial<Record<SoundName, number>> = { turn1: 2, turn2: 2, turn3: 2, turn4: 2, turn5: 2, turn6: 2, tap: 3, tick: 2, check: 2, heartbeat: 2 };
+const POOL_SIZE: Partial<Record<SoundName, number>> = { turn1: 2, turn2: 2, turn3: 2, turn4: 2, turn5: 2, turn6: 2, tap: 3, tick: 2, correct: 2, heartbeat: 2 };
 /** Sounds made ready at startup, so the busiest ones have no delay the first time. */
 const HOT: SoundName[] = [
-  'turn1', 'turn2', 'turn3', 'turn4', 'turn5', 'turn6', 'check',
+  'turn1', 'turn2', 'turn3', 'turn4', 'turn5', 'turn6',
   'right0', 'right1', 'right2', 'right3', 'right4', 'right5', 'right6', 'right7', 'right8', 'right9', 'right10', 'right11', 'right12', 'right13',
-  'tap', 'tick', 'heartbeat', 'whoosh', 'perfect', 'nearMiss', 'star1', 'star2', 'star3',
+  'tap', 'tick', 'heartbeat', 'whoosh', 'correct', 'incorrect', 'hooray',
 ];
 
 /**
  * Music ducking: these sounds dip the background music for about as long as they last (ms), so
  * they stand out. Tile turns and button taps don't: dipping on every tap would make it pump.
- * Check covers the short gap before its wave starts.
  */
 export const DUCK_MS: Partial<Record<SoundName, number>> = {
-  check: 500, wrong: 260, perfect: 1200, star1: 500, star2: 500, star3: 600, nearMiss: 700,
-  heartbeat: 400, whoosh: 300, shield: 1000, streak: 1300, promote: 2000, trophy: 2200, gift: 1300,
+  correct: 500, incorrect: 600, hooray: 2300, heartbeat: 400, whoosh: 300, shield: 1000, streak: 1300, promote: 2000, trophy: 2200, gift: 1300,
   ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`right${i}`, 420])),
 };
 
@@ -116,6 +110,9 @@ function poolFor(name: SoundName): Pool {
   return pool;
 }
 
+/** When the last big sound (the ones in DUCK_MS) will have finished. */
+let freeAt = 0;
+
 /** Play a sound now. Does nothing when sounds are off. */
 export function playSound(name: SoundName, volume = 1) {
   if (!SOUND.enabled) return;
@@ -132,10 +129,24 @@ export function playSound(name: SoundName, volume = 1) {
     slot.player.volume = Math.max(0, Math.min(1, volume));
     slot.player.play();
     const duck = DUCK_MS[name];
-    if (duck) duckMusic(duck);
+    if (duck) {
+      duckMusic(duck);
+      freeAt = Math.max(freeAt, Date.now() + duck);
+    }
   } catch {
     // No sound is never a reason to stop the game.
   }
+}
+
+/**
+ * Play a sound after the big one that is playing now, so they never overlap: Check's note, then the
+ * hooray, then a shield or a gift from the server.
+ */
+export function playInTurn(name: SoundName) {
+  const wait = freeAt - Date.now();
+  if (!SOUND.enabled || wait <= 0) return playSound(name);
+  freeAt += DUCK_MS[name] ?? 0; // the next one waits for this one too
+  setTimeout(() => playSound(name), wait);
 }
 
 let appliedOnSilent: boolean | null = null;
@@ -172,5 +183,6 @@ export function warmUpSounds(onSilent: boolean) {
 /** For tests: forget every player and the audio mode. */
 export function resetSoundsForTests() {
   pools.clear();
+  freeAt = 0;
   appliedOnSilent = null;
 }

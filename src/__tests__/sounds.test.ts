@@ -1,7 +1,7 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
-import { CHECK_MS, climbNotes, MAX_LIFT, resultSounds, revealDelay, revealEndMs, revealStep, rightNote, waveLift, waveSounds } from '../reveal';
+import { CHECK_MS, revealDelay, revealEndMs, revealStep, runNote, starSound } from '../reveal';
 import { NOTE_COUNT, SOUND_NAMES, TURN_VARIANTS } from '../soundNames';
 
 const DIR = path.join(__dirname, '..', '..', 'assets', 'sounds');
@@ -43,7 +43,7 @@ describe('sound files', () => {
   // Phones already start a sound a little late, so the quick sounds may not add any delay of their
   // own: they reach half their loudness within 5 ms. (The tile turns once had a 70 ms swish before
   // their "tok", and it was heard after the tile had stopped.)
-  const QUICK = SOUND_NAMES.filter((n) => /^(turn\d|right\d+|tap|check|tick|wrong|heartbeat)$/.test(n));
+  const QUICK = SOUND_NAMES.filter((n) => /^(turn\d|right\d+|correct|incorrect|tap|tick|heartbeat)$/.test(n));
   test.each(QUICK.map((n) => [n] as const))('%s starts at once (half its peak within 5 ms)', (name) => {
     const b = fs.readFileSync(path.join(DIR, `${name}.wav`));
     const n = (b.length - 44) / 2;
@@ -83,7 +83,7 @@ describe('sound files', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Timing of the check wave and the sounds after it
+// Timing of the check reveal, and the one sound Check plays
 // ---------------------------------------------------------------------------
 describe('check wave timing', () => {
   test('a wave takes about a second whatever the board size', () => {
@@ -92,7 +92,7 @@ describe('check wave timing', () => {
       expect(last).toBeLessThanOrEqual(1110);
       expect(last).toBeGreaterThanOrEqual(count === 4 ? 200 : 700);
     }
-    expect(revealStep(9)).toBe(90); // slow enough to hear each note on small boards
+    expect(revealStep(9)).toBe(90); // slow enough to follow each tile on small boards
     expect(revealStep(25)).toBeCloseTo(44, 0); // faster on big ones
   });
 
@@ -100,96 +100,17 @@ describe('check wave timing', () => {
     expect(revealEndMs(9)).toBe(revealDelay(8, 9) + CHECK_MS);
     expect(revealEndMs(0)).toBe(0);
   });
-
-  test('right tiles climb the whole scale, from note 0 to note 9', () => {
-    expect(rightNote(0, 9)).toBe(0);
-    expect(rightNote(8, 9)).toBe(9);
-    expect(rightNote(0, 25)).toBe(0);
-    expect(rightNote(24, 25)).toBe(9);
-    const run = Array.from({ length: 9 }, (_, i) => rightNote(i, 9));
-    expect([...run].sort((a, b) => a - b)).toEqual(run); // never goes down
-    expect(rightNote(0, 1)).toBe(4); // a single right tile gets a middle note
-  });
-
-  test('a perfect 3x3 plays a rising run of 9 notes, one per tile, in time with the hops', () => {
-    const results = Array(9).fill(true);
-    const w = waveSounds(results, [...Array(9).keys()]);
-    expect(w).toHaveLength(9);
-    // nine tiles spread over ten notes: 0, 1, 2, 3(4), 5, 6, 7, 8, 9 (each step is 9/8 of a note)
-    expect(w.map((x) => x.name)).toEqual(Array.from({ length: 9 }, (_, i) => `right${Math.round((i * 9) / 8)}`));
-    expect(w[0].name).toBe('right0');
-    expect(w[8].name).toBe('right9');
-    expect(w.map((x) => x.at)).toEqual(Array.from({ length: 9 }, (_, i) => revealDelay(i, 9)));
-  });
-
-  test('wrong tiles are silent, and only right tiles count toward the climb', () => {
-    const results = [true, false, true, true, false, true, true, true, true];
-    const w = waveSounds(results, [...Array(9).keys()]);
-    expect(w.map((x) => x.tile)).toEqual([0, 2, 3, 5, 6, 7, 8]); // no sound for tiles 1 and 4
-    expect(w.map((x) => x.at)).toEqual([0, 2, 3, 5, 6, 7, 8].map((i) => revealDelay(i, 9))); // still in time with the hops
-    const notes = w.map((x) => Number(x.name.replace('right', '')));
-    expect(notes[0]).toBe(0);
-    expect(notes[notes.length - 1]).toBe(9);
-  });
-
-  test('only the tiles in play are heard (Echo)', () => {
-    const w = waveSounds([true, true, false, true], [0, 2]);
-    expect(w.map((x) => x.tile)).toEqual([0]);
-    expect(w.map((x) => x.name)).toEqual(['right4']); // a lone right tile gets a middle note
-  });
 });
 
-describe('the climb', () => {
-  test('good rounds in a row start the wave higher, one note each, up to the top', () => {
-    expect([0, 1, 2, 3, 4, 5, 9].map(waveLift)).toEqual([0, 1, 2, 3, 4, 4, 4]);
-    expect(waveLift(-2)).toBe(0);
-    expect(MAX_LIFT + 10).toBe(NOTE_COUNT); // the highest wave still fits the 14 notes
+describe('the one sound Check plays', () => {
+  test('the same simple note for one, two or three stars, and a low one for no stars', () => {
+    expect([1, 2, 3].map(starSound)).toEqual(['correct', 'correct', 'correct']);
+    expect(starSound(0)).toBe('incorrect');
   });
 
-  test('a lifted wave climbs ten notes from higher up, and every note exists', () => {
-    const all = [...Array(9).keys()];
-    for (let lift = 0; lift <= 6; lift++) {
-      const notes = waveSounds(Array(9).fill(true), all, lift).map((w) => Number(w.name.replace('right', '')));
-      const up = Math.min(lift, MAX_LIFT);
-      expect(notes[0]).toBe(up);
-      expect(notes[8]).toBe(9 + up);
-      for (const n of notes) expect(SOUND_NAMES).toContain(`right${n}`);
-    }
-  });
-
-  test('wrong tiles are silent in a lifted wave too', () => {
-    const w = waveSounds([true, false, true], [0, 1, 2], 3);
-    expect(w.map((x) => x.name)).toEqual(['right3', 'right12']);
-  });
-
-  test('Endless rounds climb two notes at a time, a step per round, and stop at the top', () => {
-    expect(climbNotes(1).map((n) => n.name)).toEqual(['right0', 'right2']);
-    expect(climbNotes(2).map((n) => n.name)).toEqual(['right1', 'right3']);
-    expect(climbNotes(12).map((n) => n.name)).toEqual(['right11', 'right13']);
-    expect(climbNotes(40).map((n) => n.name)).toEqual(['right11', 'right13']);
-    expect(climbNotes(1).map((n) => n.after)).toEqual([0, 110]);
-    for (let r = 1; r <= 20; r++) for (const n of climbNotes(r)) expect(SOUND_NAMES).toContain(n.name);
-  });
-});
-
-describe('sounds after the wave', () => {
-  test('a perfect board gets the flourish', () => {
-    expect(resultSounds(9, 9, 3)).toEqual([{ name: 'perfect', after: 0 }]);
-    expect(resultSounds(25, 25, 2)).toEqual([{ name: 'perfect', after: 0 }]);
-  });
-  test('one tile away gets a soft sigh', () => {
-    expect(resultSounds(8, 9, 1)).toEqual([{ name: 'nearMiss', after: 0 }]);
-  });
-  test('otherwise one note per star, rising', () => {
-    expect(resultSounds(7, 9, 1).map((s) => s.name)).toEqual(['star1']);
-    expect(resultSounds(7, 9, 2).map((s) => s.name)).toEqual(['star1', 'star2']);
-    expect(resultSounds(7, 9, 2).map((s) => s.after)).toEqual([0, 220]);
-  });
-  test('no stars means silence', () => {
-    expect(resultSounds(3, 9, 0)).toEqual([]);
-  });
-  test('nothing for an empty board', () => {
-    expect(resultSounds(0, 0, 0)).toEqual([]);
+  test('Endless rounds climb one note per round and stop at the top', () => {
+    expect([1, 2, 14, 15, 40].map(runNote)).toEqual(['right0', 'right1', 'right13', 'right13', 'right13']);
+    for (let r = 0; r <= NOTE_COUNT + 5; r++) expect(SOUND_NAMES).toContain(runNote(r));
   });
 });
 
@@ -268,10 +189,10 @@ describe('the sound player', () => {
 
   test('makes players once and reuses them', () => {
     const s = fresh();
-    s.playSound('check');
-    s.playSound('check');
-    s.playSound('check');
-    expect(mockCreated).toHaveLength(2); // check has two players
+    s.playSound('correct');
+    s.playSound('correct');
+    s.playSound('correct');
+    expect(mockCreated).toHaveLength(2); // correct has two players
     expect(mockCreated[0].play.mock.calls.length + mockCreated[1].play.mock.calls.length).toBe(3);
   });
 
@@ -287,10 +208,41 @@ describe('the sound player', () => {
     expect(mockCreated[0].play).toHaveBeenCalledTimes(2);
   });
 
+  test('rewards wait their turn: the note, then the hooray, then a shield, never on top of each other', () => {
+    jest.useFakeTimers();
+    try {
+      const s = fresh();
+      const plays = () => mockCreated.reduce((n, p) => n + p.play.mock.calls.length, 0);
+      s.playSound('correct');
+      s.playInTurn('hooray');
+      s.playInTurn('shield');
+      expect(plays()).toBe(1); // only the note
+      jest.advanceTimersByTime(s.DUCK_MS.correct!);
+      expect(plays()).toBe(2); // the note is over: the hooray
+      jest.advanceTimersByTime(s.DUCK_MS.hooray! - 1);
+      expect(plays()).toBe(2);
+      jest.advanceTimersByTime(1);
+      expect(plays()).toBe(3); // the hooray is over: the shield
+      jest.advanceTimersByTime(10000);
+      s.playInTurn('gift');
+      expect(plays()).toBe(4); // nothing playing: at once
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('the waiting time covers each reward sound', () => {
+    const { DUCK_MS } = load();
+    for (const n of ['correct', 'incorrect', 'hooray', 'shield', 'streak', 'gift', 'promote', 'trophy'] as const) {
+      const ms = ((fs.statSync(path.join(DIR, `${n}.wav`)).size - 44) / 2 / 44100) * 1000;
+      expect(DUCK_MS[n]).toBeGreaterThanOrEqual(Math.floor(ms));
+    }
+  });
+
   test('does nothing when sounds are off', () => {
     const s = fresh();
     s.SOUND.enabled = false;
-    s.playSound('perfect');
+    s.playSound('correct');
     expect(mockCreated).toHaveLength(0);
   });
 
@@ -342,6 +294,22 @@ describe('the sound player', () => {
     const before = mockCreated.length;
     s.playSound('right5'); // already ready: no new player
     expect(mockCreated.length).toBe(before);
+  });
+});
+
+describe('Check feedback', () => {
+  test('plays exactly one sound, with a buzz that matches', () => {
+    jest.resetModules();
+    const played: string[] = [];
+    const buzzes: string[] = [];
+    jest.doMock('../sound', () => ({ playSound: (n: string) => played.push(n) }));
+    jest.doMock('expo-haptics', () => ({ notificationAsync: (t: string) => Promise.resolve(buzzes.push(t)), NotificationFeedbackType: { Success: 'happy', Error: 'not quite' } }));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { resultFeedback } = require('../feedback') as typeof import('../feedback');
+    [0, 1, 3].forEach((stars) => resultFeedback(starSound(stars)));
+    resultFeedback(runNote(2));
+    expect(played).toEqual(['incorrect', 'correct', 'correct', 'right1']);
+    expect(buzzes).toEqual(['not quite', 'happy', 'happy', 'happy']);
   });
 });
 

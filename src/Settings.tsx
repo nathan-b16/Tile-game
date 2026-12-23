@@ -130,7 +130,7 @@ export function Settings(p: Props) {
           <ToggleRow label="Sounds" value={s.sound} onChange={(v) => p.onSettings({ sound: v })} line="Tile turns, notes and chimes." />
           <Row
             label="Play a test sound"
-            onPress={() => playSound('perfect')}
+            onPress={() => playSound('correct')}
             line="Hear nothing? Check the Sounds switch, your phone's volume and its silent switch."
           />
           <ToggleRow
